@@ -1,0 +1,154 @@
+
+@page "/admin/companies"
+
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject ILogger<CompanyList> Logger
+
+<PageTitle>Companies</PageTitle>
+
+<div class="d-flex justify-content-between
+            align-items-center mb-4">
+
+    <div>
+        <h1>Companies</h1>
+        <p class="text-muted">
+            Manage registered companies and customer accounts.
+        </p>
+    </div>
+
+    <a href="/admin/companies/create"
+       class="btn btn-primary">
+        + Add Company
+    </a>
+
+</div>
+
+@if (isLoading)
+{
+    <p>Loading companies...</p>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">
+        @errorMessage
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div class="card p-3">
+                <h6>Total Companies</h6>
+                <h2>@companies.Count</h2>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card p-3">
+                <h6>Active Companies</h6>
+                <h2 class="text-success">
+                    @companies.Count(x => x.IsActive)
+                </h2>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card p-3">
+                <h6>Inactive Companies</h6>
+                <h2 class="text-secondary">
+                    @companies.Count(x => !x.IsActive)
+                </h2>
+            </div>
+        </div>
+
+    </div>
+
+    @if (companies.Count == 0)
+    {
+        <div class="alert alert-info">
+            No companies have been registered yet.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Company Name</th>
+                        <th>Organization Number</th>
+                        <th>Email</th>
+                        <th>City</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var company in companies)
+                    {
+                        <tr>
+                            <td>@company.Name</td>
+                            <td>@company.OrganizationNumber</td>
+                            <td>@company.Email</td>
+                            <td>@company.City</td>
+
+                            <td>
+                                @if (company.IsActive)
+                                {
+                                    <span class="badge bg-success">
+                                        Active
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">
+                                        Inactive
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+                                @company.CreatedAt.ToString("yyyy-MM-dd")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Company> companies = new();
+
+    private bool isLoading = true;
+
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            companies = await CompanyService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load companies.");
+
+            errorMessage = "Unable to load companies.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

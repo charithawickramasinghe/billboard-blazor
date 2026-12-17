@@ -1,0 +1,25 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData"
+                            DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                <h3>Access Denied</h3>
+
+                <p>You do not have permission to access this page.</p>
+
+                <a href="/Identity/Account/Login">
+                    Go to Login
+                </a>
+            </NotAuthorized>
+
+            <Authorizing>
+                <p>Checking permissions...</p>
+            </Authorizing>
+        </AuthorizeRouteView>
+
+        <FocusOnNavigate RouteData="routeData"
+                         Selector="h1" />
+    </Found>
+</Router>

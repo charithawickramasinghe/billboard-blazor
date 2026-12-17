@@ -1,0 +1,220 @@
+
+@page "/admin/companies/create"
+@rendermode InteractiveServer
+
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Companies.Models
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject NavigationManager Navigation
+@inject ILogger<CompanyCreate> Logger
+
+<PageTitle>Add Company</PageTitle>
+
+<div class="mb-4">
+    <h1>Add Company</h1>
+    <p class="text-muted">
+        Register a new company on the platform.
+    </p>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">
+        @errorMessage
+    </div>
+}
+
+<EditForm Model="@model"
+          OnValidSubmit="@SaveAsync"
+          FormName="CreateCompany">
+
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="card p-4 mb-3">
+
+        <h5 class="mb-3">Company Information</h5>
+
+        <div class="row g-3">
+
+            <div class="col-md-6">
+                <label class="form-label">
+                    Company Name *
+                </label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.Name" />
+
+                <ValidationMessage
+                    For="@(() => model.Name)" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Legal Name</label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.LegalName" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">
+                    Organization Number
+                </label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.OrganizationNumber" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Country Code</label>
+
+                <InputText class="form-control"
+                           placeholder="SE"
+                           @bind-Value="model.CountryCode" />
+
+                <ValidationMessage
+                    For="@(() => model.CountryCode)" />
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="card p-4 mb-3">
+
+        <h5 class="mb-3">Contact Information</h5>
+
+        <div class="row g-3">
+
+            <div class="col-md-6">
+                <label class="form-label">Contact Name</label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.ContactName" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Email</label>
+
+                <InputText class="form-control"
+                           type="email"
+                           @bind-Value="model.Email" />
+
+                <ValidationMessage
+                    For="@(() => model.Email)" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Phone Number</label>
+
+                <InputText class="form-control"
+                           type="tel"
+                           @bind-Value="model.PhoneNumber" />
+
+                <ValidationMessage
+                    For="@(() => model.PhoneNumber)" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Address</label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.Address" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">City</label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.City" />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Postal Code</label>
+
+                <InputText class="form-control"
+                           @bind-Value="model.PostalCode" />
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="card p-4 mb-3">
+
+        <h5>Account Status</h5>
+
+        <div class="form-check">
+            <InputCheckbox class="form-check-input"
+                           id="isActive"
+                           @bind-Value="model.IsActive" />
+
+            <label class="form-check-label" for="isActive">
+                Active Company
+            </label>
+        </div>
+
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+
+        <a href="/admin/companies"
+           class="btn btn-outline-secondary">
+            Cancel
+        </a>
+
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@isSaving">
+
+            @(isSaving ? "Saving..." : "Create Company")
+
+        </button>
+
+    </div>
+
+</EditForm>
+
+@code {
+    private CreateCompanyRequest model = new();
+
+    private bool isSaving;
+
+    private string? errorMessage;
+
+    private async Task SaveAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            await CompanyService.CreateAsync(model);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to create company.");
+
+            errorMessage =
+                "Unable to create the company. Please try again.";
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        Navigation.NavigateTo("/admin/companies");
+    }
+}
