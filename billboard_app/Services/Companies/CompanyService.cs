@@ -104,4 +104,53 @@ public class CompanyService : ICompanyService
 
         return company.Id;
     }
+    
+    
+    public async Task<bool> UpdateAsync(
+        Guid id,
+        UpdateCompanyRequest request)
+    {
+        await EnsurePlatformAdminAsync();
+
+        ArgumentNullException.ThrowIfNull(request);
+
+        Validator.ValidateObject(
+            request,
+            new ValidationContext(request),
+            validateAllProperties: true);
+
+        await using var context =
+            await _contextFactory.CreateDbContextAsync();
+
+        var company = await context.Companies
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        if (company == null)
+        {
+            return false;
+        }
+
+        company.Name = request.Name.Trim();
+        company.LegalName = request.LegalName?.Trim();
+
+        company.OrganizationNumber =
+            request.OrganizationNumber?.Trim();
+
+        company.ContactName = request.ContactName?.Trim();
+        company.Email = request.Email?.Trim();
+        company.PhoneNumber = request.PhoneNumber?.Trim();
+        company.Address = request.Address?.Trim();
+        company.City = request.City?.Trim();
+        company.PostalCode = request.PostalCode?.Trim();
+
+        company.CountryCode =
+            request.CountryCode?.Trim().ToUpperInvariant();
+
+        company.UpdatedAt = DateTime.UtcNow;
+
+        await context.SaveChangesAsync();
+
+        return true;
+    }
+
 }

@@ -89,6 +89,7 @@ else
                         <th>City</th>
                         <th>Status</th>
                         <th>Created</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
 
@@ -118,6 +119,12 @@ else
 
                             <td>
                                 @company.CreatedAt.ToString("yyyy-MM-dd")
+                            </td>
+                            <td>
+                                <a href="@($"/admin/companies/edit/{company.Id}")"
+                                   class="btn btn-sm btn-outline-primary">
+                                    Edit
+                                </a>
                             </td>
                         </tr>
                     }
