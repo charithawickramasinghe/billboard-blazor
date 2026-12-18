@@ -10,4 +10,6 @@ public interface ICompanyService
     Task<Company?> GetByIdAsync(Guid id);
 
     Task<Guid> CreateAsync(CreateCompanyRequest request);
+    
+    Task<bool> UpdateAsync(Guid id, UpdateCompanyRequest request);
 }

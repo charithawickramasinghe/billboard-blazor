@@ -1,0 +1,272 @@
+
+@page "/admin/companies/edit/{Id:guid}"
+@rendermode InteractiveServer
+
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Companies.Models
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject NavigationManager Navigation
+@inject ILogger<CompanyEdit> Logger
+
+<PageTitle>Edit Company</PageTitle>
+
+<div class="mb-4">
+    <h1>Edit Company</h1>
+    <p class="text-muted">
+        Update existing company information.
+    </p>
+</div>
+
+@if (isLoading)
+{
+    <p>Loading company...</p>
+}
+else if (model == null)
+{
+    <div class="alert alert-warning">
+        @(errorMessage ?? "Company not found.")
+    </div>
+
+    <a href="/admin/companies"
+       class="btn btn-secondary">
+        Back to Companies
+    </a>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    <EditForm Model="@model"
+              OnValidSubmit="@SaveAsync"
+              FormName="EditCompany">
+
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="card p-4 mb-3">
+
+            <h5 class="mb-3">Company Information</h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <label class="form-label">
+                        Company Name *
+                    </label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.Name" />
+
+                    <ValidationMessage
+                        For="@(() => model.Name)" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Legal Name</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.LegalName" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">
+                        Organization Number
+                    </label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.OrganizationNumber" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Country Code</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.CountryCode" />
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="card p-4 mb-3">
+
+            <h5 class="mb-3">Contact Information</h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <label class="form-label">Contact Name</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.ContactName" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Email</label>
+
+                    <InputText class="form-control"
+                               type="email"
+                               @bind-Value="model.Email" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Phone Number</label>
+
+                    <InputText class="form-control"
+                               type="tel"
+                               @bind-Value="model.PhoneNumber" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Address</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.Address" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">City</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.City" />
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Postal Code</label>
+
+                    <InputText class="form-control"
+                               @bind-Value="model.PostalCode" />
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+
+            <a href="/admin/companies"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    disabled="@isSaving">
+
+                @(isSaving ? "Saving..." : "Save Changes")
+
+            </button>
+
+        </div>
+
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private UpdateCompanyRequest? model;
+
+    private bool isLoading = true;
+
+    private bool isSaving;
+
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        model = null;
+
+        try
+        {
+            var company =
+                await CompanyService.GetByIdAsync(Id);
+
+            if (company == null)
+            {
+                return;
+            }
+
+            model = new UpdateCompanyRequest
+            {
+                Name = company.Name,
+                LegalName = company.LegalName,
+                OrganizationNumber = company.OrganizationNumber,
+                ContactName = company.ContactName,
+                Email = company.Email,
+                PhoneNumber = company.PhoneNumber,
+                Address = company.Address,
+                City = company.City,
+                PostalCode = company.PostalCode,
+                CountryCode = company.CountryCode
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load company {CompanyId}.",
+                Id);
+
+            errorMessage = "Unable to load the company.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving || model == null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            var updated =
+                await CompanyService.UpdateAsync(Id, model);
+
+            if (!updated)
+            {
+                errorMessage = "Company no longer exists.";
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to update company {CompanyId}.",
+                Id);
+
+            errorMessage =
+                "Unable to update the company. Please try again.";
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        Navigation.NavigateTo("/admin/companies");
+    }
+}
