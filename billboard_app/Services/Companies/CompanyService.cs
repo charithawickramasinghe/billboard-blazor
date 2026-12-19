@@ -152,5 +152,33 @@ public class CompanyService : ICompanyService
 
         return true;
     }
+    
+    public async Task<bool> SetActiveStatusAsync(Guid id, bool isActive)
+    {
+        await EnsurePlatformAdminAsync();
+
+        await using var context =
+            await _contextFactory.CreateDbContextAsync();
+
+        var company = await context.Companies
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        if (company == null)
+        {
+            return false;
+        }
+
+        if (company.IsActive == isActive)
+        {
+            return true;
+        }
+
+        company.IsActive = isActive;
+        company.UpdatedAt = DateTime.UtcNow;
+
+        await context.SaveChangesAsync();
+
+        return true;
+    }
 
 }
