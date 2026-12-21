@@ -1,48 +1,270 @@
+
 @page "/admin/dashboard"
+@rendermode InteractiveServer
+
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using billboard_app.Security
+@using billboard_app.Services.Dashboard
 
 @attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
 
+@inject IDashboardService DashboardService
+@inject ILogger<Dashboard> Logger
+
 <PageTitle>Platform Admin Dashboard</PageTitle>
 
-<h1>Platform Admin Dashboard</h1>
+<div class="d-flex justify-content-between
+            align-items-center mb-4">
 
-<AuthorizeView>
-    <Authorized>
-        <p>Welcome, @context.User.Identity?.Name</p>
-    </Authorized>
-</AuthorizeView>
+    <div>
+        <h1>Platform Admin Dashboard</h1>
 
-<hr />
-
-<div class="row g-3">
-    <div class="col-md-3">
-        <div class="card p-3">
-            <h5>Restaurants</h5>
-            <h2>0</h2>
-        </div>
+        <AuthorizeView>
+            <Authorized>
+                <p class="text-muted">
+                    Welcome, @context.User.Identity?.Name
+                </p>
+            </Authorized>
+        </AuthorizeView>
     </div>
 
-    <div class="col-md-3">
-        <div class="card p-3">
-            <h5>Outlets</h5>
-            <h2>0</h2>
-        </div>
-    </div>
+    <button type="button"
+            class="btn btn-outline-primary"
+            disabled="@isLoading"
+            @onclick="LoadStatisticsAsync">
 
-    <div class="col-md-3">
-        <div class="card p-3">
-            <h5>Screens</h5>
-            <h2>0</h2>
-        </div>
-    </div>
+        @(isLoading ? "Loading..." : "Refresh")
 
-    <div class="col-md-3">
-        <div class="card p-3">
-            <h5>Active Screens</h5>
-            <h2>0</h2>
-        </div>
-    </div>
+    </button>
+
 </div>
+
+@if (isLoading)
+{
+    <p>Loading dashboard statistics...</p>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+else
+{
+    <h5 class="mb-3">Company Overview</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <h6 class="text-muted">Total Companies</h6>
+                <h2>@statistics.TotalCompanies</h2>
+
+                <a href="/admin/companies"
+                   class="text-decoration-none">
+                    Manage companies
+                </a>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <h6 class="text-muted">Active Companies</h6>
+
+                <h2 class="text-success">
+                    @statistics.ActiveCompanies
+                </h2>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <h6 class="text-muted">Inactive Companies</h6>
+
+                <h2 class="text-secondary">
+                    @statistics.InactiveCompanies
+                </h2>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <h6 class="text-muted">Activation Rate</h6>
+
+                <h2>
+                    @statistics.ActivationRate.ToString("0.#")%
+                </h2>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card p-4 mb-4">
+
+        <h5 class="mb-3">Company Account Overview</h5>
+
+        @if (statistics.TotalCompanies == 0)
+        {
+            <p class="text-muted mb-0">
+                No companies have been registered yet.
+            </p>
+        }
+        else
+        {
+            <div class="progress"
+                 style="height: 20px;">
+
+                <div class="progress-bar bg-success"
+                     role="progressbar"
+                     aria-label="Active companies"
+                     aria-valuenow="@statistics.ActiveCompanies"
+                     aria-valuemin="0"
+                     aria-valuemax="@statistics.TotalCompanies"
+                     style="@GetActiveProgressStyle()">
+                </div>
+
+                <div class="progress-bar bg-secondary"
+                     role="progressbar"
+                     aria-label="Inactive companies"
+                     aria-valuenow="@statistics.InactiveCompanies"
+                     aria-valuemin="0"
+                     aria-valuemax="@statistics.TotalCompanies"
+                     style="@GetInactiveProgressStyle()">
+                </div>
+
+            </div>
+
+            <div class="d-flex justify-content-between mt-2">
+
+                <span class="text-success">
+                    Active (@statistics.ActiveCompanies)
+                </span>
+
+                <span class="text-secondary">
+                    Inactive (@statistics.InactiveCompanies)
+                </span>
+
+            </div>
+        }
+
+    </div>
+}
+
+<h5 class="mb-3">Platform Infrastructure</h5>
+
+<div class="row g-3 mb-4">
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6 class="text-muted">Total Outlets</h6>
+            <h2>—</h2>
+            <small class="text-muted">
+                Upcoming module
+            </small>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6 class="text-muted">Total Screens</h6>
+            <h2>—</h2>
+            <small class="text-muted">
+                Upcoming module
+            </small>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6 class="text-muted">Online Screens</h6>
+            <h2>—</h2>
+            <small class="text-muted">
+                Upcoming module
+            </small>
+        </div>
+    </div>
+
+</div>
+
+<div class="card p-4 mb-4">
+
+    <h5 class="mb-3">Quick Actions</h5>
+
+    <div class="d-flex flex-wrap gap-2">
+
+        <a href="/admin/companies/create"
+           class="btn btn-primary">
+            + Add Company
+        </a>
+
+        <a href="/admin/companies"
+           class="btn btn-outline-primary">
+            Manage Companies
+        </a>
+
+    </div>
+
+</div>
+
+@if (lastRefreshed.HasValue)
+{
+    <p class="text-muted small">
+        Last refreshed:
+        @lastRefreshed.Value.ToString("yyyy-MM-dd HH:mm:ss") UTC
+    </p>
+}
+
+@code {
+    private DashboardStatistics statistics = new();
+
+    private bool isLoading = true;
+
+    private string? errorMessage;
+
+    private DateTime? lastRefreshed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStatisticsAsync();
+    }
+
+    private async Task LoadStatisticsAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            statistics =
+                await DashboardService.GetStatisticsAsync();
+
+            lastRefreshed = DateTime.UtcNow;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load dashboard statistics.");
+
+            errorMessage =
+                "Unable to load dashboard statistics.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetActiveProgressStyle()
+    {
+        return FormattableString.Invariant(
+            $"width: {statistics.ActivationRate}%;");
+    }
+
+    private string GetInactiveProgressStyle()
+    {
+        return FormattableString.Invariant(
+            $"width: {100 - statistics.ActivationRate}%;");
+    }
+}
