@@ -1,14 +1,13 @@
 
 @page "/admin/companies"
-
 @rendermode InteractiveServer
 
-@using Microsoft.JSInterop
-
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.JSInterop
 @using billboard_app.Security
 @using billboard_app.Data.Entities
 @using billboard_app.Services.Companies
+@using billboard_app.Services.Companies.Models
 
 @attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
 
@@ -42,149 +41,301 @@
     </div>
 }
 
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+<div class="row g-3 mb-4">
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6>Total Companies</h6>
+            <h2>@result.TotalCount</h2>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6>Active Companies</h6>
+            <h2 class="text-success">
+                @result.ActiveCount
+            </h2>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-3">
+            <h6>Inactive Companies</h6>
+            <h2 class="text-secondary">
+                @result.InactiveCount
+            </h2>
+        </div>
+    </div>
+
+</div>
+
+<div class="card p-3 mb-4">
+
+    <div class="row g-3 align-items-end">
+
+        <div class="col-md-5">
+
+            <label class="form-label" for="search">
+                Search
+            </label>
+
+            <input id="search"
+                   class="form-control"
+                   placeholder="Name, email, city..."
+                   maxlength="200"
+                   disabled="@IsBusy"
+                   @bind="searchTerm"
+                   @bind:event="oninput" />
+
+        </div>
+
+        <div class="col-md-3">
+
+            <label class="form-label" for="statusFilter">
+                Status
+            </label>
+
+            <select id="statusFilter"
+                    class="form-select"
+                    disabled="@IsBusy"
+                    @bind="statusFilter">
+
+                <option value="all">All Companies</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+
+            </select>
+
+        </div>
+
+        <div class="col-md-2">
+
+            <label class="form-label" for="pageSize">
+                Page Size
+            </label>
+
+            <select id="pageSize"
+                    class="form-select"
+                    disabled="@IsBusy"
+                    @bind="pageSize">
+
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+
+            </select>
+
+        </div>
+
+        <div class="col-md-2">
+
+            <div class="d-flex gap-2">
+
+                <button type="button"
+                        class="btn btn-primary"
+                        disabled="@IsBusy"
+                        @onclick="SearchAsync">
+                    Search
+                </button>
+
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        disabled="@IsBusy"
+                        @onclick="ResetAsync">
+                    Reset
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
 @if (isLoading)
 {
     <p>Loading companies...</p>
 }
-else if (!string.IsNullOrEmpty(errorMessage))
+else if (result.Items.Count == 0)
 {
-    <div class="alert alert-danger">
-        @errorMessage
+    <div class="alert alert-info">
+        No matching companies found.
     </div>
 }
 else
 {
-    <div class="row g-3 mb-4">
+    <div class="table-responsive">
 
-        <div class="col-md-4">
-            <div class="card p-3">
-                <h6>Total Companies</h6>
-                <h2>@companies.Count</h2>
-            </div>
-        </div>
+        <table class="table table-hover align-middle">
 
-        <div class="col-md-4">
-            <div class="card p-3">
-                <h6>Active Companies</h6>
-                <h2 class="text-success">
-                    @companies.Count(x => x.IsActive)
-                </h2>
-            </div>
-        </div>
+            <thead>
+                <tr>
+                    <th>Company Name</th>
+                    <th>Organization Number</th>
+                    <th>Email</th>
+                    <th>City</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
 
-        <div class="col-md-4">
-            <div class="card p-3">
-                <h6>Inactive Companies</h6>
-                <h2 class="text-secondary">
-                    @companies.Count(x => !x.IsActive)
-                </h2>
-            </div>
-        </div>
+            <tbody>
 
-    </div>
+                @foreach (var company in result.Items)
+                {
+                    <tr @key="company.Id">
 
-    @if (companies.Count == 0)
-    {
-        <div class="alert alert-info">
-            No companies have been registered yet.
-        </div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th>Company Name</th>
-                        <th>Organization Number</th>
-                        <th>Email</th>
-                        <th>City</th>
-                        <th>Status</th>
-                        <th>Created</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
+                        <td>@company.Name</td>
+                        <td>@company.OrganizationNumber</td>
+                        <td>@company.Email</td>
+                        <td>@company.City</td>
 
-                <tbody>
-                    @foreach (var company in companies)
-                    {
-                        <tr>
-                            <td>@company.Name</td>
-                            <td>@company.OrganizationNumber</td>
-                            <td>@company.Email</td>
-                            <td>@company.City</td>
+                        <td>
+                            @if (company.IsActive)
+                            {
+                                <span class="badge bg-success">
+                                    Active
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">
+                                    Inactive
+                                </span>
+                            }
+                        </td>
 
-                            <td>
+                        <td>
+                            @company.CreatedAt.ToString("yyyy-MM-dd")
+                        </td>
+
+                        <td>
+
+                            <div class="d-flex gap-2">
+
+                                <a href="@($"/admin/companies/edit/{company.Id}")"
+                                   class="btn btn-sm btn-outline-primary">
+                                    Edit
+                                </a>
+
                                 @if (company.IsActive)
                                 {
-                                    <span class="badge bg-success">
-                                        Active
-                                    </span>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            disabled="@IsBusy"
+                                            @onclick="() => ChangeStatusAsync(company, false)">
+                                        Deactivate
+                                    </button>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-secondary">
-                                        Inactive
-                                    </span>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-success"
+                                            disabled="@IsBusy"
+                                            @onclick="() => ChangeStatusAsync(company, true)">
+                                        Activate
+                                    </button>
                                 }
-                            </td>
 
-                            <td>
-                                @company.CreatedAt.ToString("yyyy-MM-dd")
-                            </td>
-                            
-                            <td>
-                                <div class="d-flex gap-2">
+                            </div>
 
-                                    <a href="@($"/admin/companies/edit/{company.Id}")"
-                                       class="btn btn-sm btn-outline-primary">
-                                        Edit
-                                    </a>
+                        </td>
 
-                                    @if (company.IsActive)
-                                    {
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-danger"
-                                                disabled="@isUpdating"
-                                                @onclick="() => ChangeStatusAsync(company, false)">
-                                            Deactivate
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-success"
-                                                disabled="@isUpdating"
-                                                @onclick="() => ChangeStatusAsync(company, true)">
-                                            Activate
-                                        </button>
-                                    }
+                    </tr>
+                }
 
-                                </div>
-                            </td>
+            </tbody>
 
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+        </table>
+
+    </div>
 }
 
+<div class="d-flex justify-content-between
+            align-items-center mt-3">
+
+    <span class="text-muted">
+
+        Showing @result.Items.Count of
+        @result.FilteredCount matching companies
+
+    </span>
+
+    <div class="d-flex align-items-center gap-2">
+
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                disabled="@(IsBusy || !result.HasPreviousPage)"
+                @onclick="PreviousPageAsync">
+
+            Previous
+
+        </button>
+
+        <span>
+            Page @result.PageNumber of @result.TotalPages
+        </span>
+
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                disabled="@(IsBusy || !result.HasNextPage)"
+                @onclick="NextPageAsync">
+
+            Next
+
+        </button>
+
+    </div>
+
+</div>
+
 @code {
-    private List<Company> companies = new();
+    private CompanySearchResult result = new();
+
+    private CompanySearchRequest appliedRequest = new();
+
+    private string searchTerm = string.Empty;
+
+    private string statusFilter = "all";
+
+    private int pageSize = 10;
 
     private bool isLoading = true;
+
     private bool isUpdating;
 
     private string? errorMessage;
+
     private string? statusMessage;
+
+    private bool IsBusy => isLoading || isUpdating;
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadCompaniesAsync();
+    }
+
+    private async Task LoadCompaniesAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+
         try
         {
-            companies = await CompanyService.GetAllAsync();
+            result = await CompanyService
+                .SearchAsync(appliedRequest);
+
+            appliedRequest.PageNumber = result.PageNumber;
         }
         catch (Exception ex)
         {
@@ -197,13 +348,77 @@ else
             isLoading = false;
         }
     }
-    
-    
+
+    private async Task SearchAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        statusMessage = null;
+
+        appliedRequest = new CompanySearchRequest
+        {
+            SearchTerm = searchTerm,
+
+            IsActive = statusFilter switch
+            {
+                "active" => true,
+                "inactive" => false,
+                _ => null
+            },
+
+            PageNumber = 1,
+            PageSize = pageSize
+        };
+
+        await LoadCompaniesAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        searchTerm = string.Empty;
+        statusFilter = "all";
+        pageSize = 10;
+
+        await SearchAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (IsBusy || !result.HasPreviousPage)
+        {
+            return;
+        }
+
+        appliedRequest.PageNumber = result.PageNumber - 1;
+
+        await LoadCompaniesAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (IsBusy || !result.HasNextPage)
+        {
+            return;
+        }
+
+        appliedRequest.PageNumber = result.PageNumber + 1;
+
+        await LoadCompaniesAsync();
+    }
+
     private async Task ChangeStatusAsync(
         Company company,
         bool isActive)
     {
-        if (isUpdating)
+        if (IsBusy)
         {
             return;
         }
@@ -233,17 +448,13 @@ else
                     company.Id,
                     isActive);
 
-            companies = await CompanyService.GetAllAsync();
+            statusMessage = !updated
+                ? "Company no longer exists."
+                : isActive
+                    ? "Company activated successfully."
+                    : "Company deactivated successfully.";
 
-            if (!updated)
-            {
-                statusMessage = "Company no longer exists.";
-                return;
-            }
-
-            statusMessage = isActive
-                ? "Company activated successfully."
-                : "Company deactivated successfully.";
+            await LoadCompaniesAsync();
         }
         catch (Exception ex)
         {
@@ -252,14 +463,12 @@ else
                 "Failed to change status for company {CompanyId}.",
                 company.Id);
 
-            statusMessage =
-                "Unable to change company status. " +
-                "Please refresh the page and try again.";
+            errorMessage =
+                "Unable to change company status.";
         }
         finally
         {
             isUpdating = false;
         }
     }
-
 }
