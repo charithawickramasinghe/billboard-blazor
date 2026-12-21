@@ -14,4 +14,6 @@ public interface ICompanyService
     Task<bool> UpdateAsync(Guid id, UpdateCompanyRequest request);
     
     Task<bool> SetActiveStatusAsync(Guid id, bool isActive);
+    
+    Task<CompanySearchResult> SearchAsync(CompanySearchRequest request);
 }

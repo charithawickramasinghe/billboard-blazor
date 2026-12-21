@@ -181,4 +181,91 @@ public class CompanyService : ICompanyService
         return true;
     }
 
+    public async Task<CompanySearchResult> SearchAsync(
+    CompanySearchRequest request)
+{
+    await EnsurePlatformAdminAsync();
+
+    ArgumentNullException.ThrowIfNull(request);
+
+    var pageSize = Math.Clamp(request.PageSize, 1, 100);
+    var pageNumber = Math.Max(request.PageNumber, 1);
+
+    await using var context =
+        await _contextFactory.CreateDbContextAsync();
+
+    var baseQuery = context.Companies
+        .AsNoTracking();
+
+    // Global company statistics
+    var totalCount = await baseQuery.CountAsync();
+
+    var activeCount = await baseQuery
+        .CountAsync(x => x.IsActive);
+
+    var inactiveCount = totalCount - activeCount;
+
+    // Filtered query
+    var query = baseQuery;
+
+    if (request.IsActive.HasValue)
+    {
+        query = query.Where(
+            x => x.IsActive == request.IsActive.Value);
+    }
+
+    if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+    {
+        var searchTerm = request.SearchTerm.Trim()
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
+
+        var pattern = $"%{searchTerm}%";
+
+        query = query.Where(x =>
+            EF.Functions.ILike(x.Name, pattern, "\\") ||
+
+            (x.LegalName != null &&
+             EF.Functions.ILike(x.LegalName, pattern, "\\")) ||
+
+            (x.OrganizationNumber != null &&
+             EF.Functions.ILike(
+                 x.OrganizationNumber, pattern, "\\")) ||
+
+            (x.Email != null &&
+             EF.Functions.ILike(x.Email, pattern, "\\")) ||
+
+            (x.City != null &&
+             EF.Functions.ILike(x.City, pattern, "\\"))
+        );
+    }
+
+    var filteredCount = await query.CountAsync();
+
+    var totalPages = Math.Max(
+        1,
+        (int)Math.Ceiling(
+            filteredCount / (double)pageSize));
+
+    pageNumber = Math.Min(pageNumber, totalPages);
+
+    var companies = await query
+        .OrderBy(x => x.Name)
+        .ThenBy(x => x.Id)
+        .Skip((pageNumber - 1) * pageSize)
+        .Take(pageSize)
+        .ToListAsync();
+
+    return new CompanySearchResult
+    {
+        Items = companies,
+        TotalCount = totalCount,
+        ActiveCount = activeCount,
+        InactiveCount = inactiveCount,
+        FilteredCount = filteredCount,
+        PageNumber = pageNumber,
+        PageSize = pageSize
+    };
+    }
 }
