@@ -29,4 +29,7 @@ public class Company
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }
+    
+    // Navigation property
+    public ICollection<Outlet> Outlets { get; set; } = new List<Outlet>();
 }

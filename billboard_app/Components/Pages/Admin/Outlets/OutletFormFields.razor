@@ -1,0 +1,210 @@
+
+@using billboard_app.Services.Outlets.Models
+@using billboard_app.Utilities
+
+<!-- Outlet Information -->
+
+<div class="card p-4 mb-4">
+
+    <h5 class="mb-3">Outlet Information</h5>
+
+    <div class="row g-3">
+
+        <div class="col-md-12">
+            <label class="form-label" for="outletName">
+                Outlet Name *
+            </label>
+
+            <InputText id="outletName"
+                       class="form-control"
+                       @bind-Value="Model.Name" />
+
+            <ValidationMessage
+                For="@(() => Model.Name)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="contactName">
+                Contact Name
+            </label>
+
+            <InputText id="contactName"
+                       class="form-control"
+                       @bind-Value="Model.ContactName" />
+
+            <ValidationMessage
+                For="@(() => Model.ContactName)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="phoneNumber">
+                Phone Number
+            </label>
+
+            <InputText id="phoneNumber"
+                       type="tel"
+                       class="form-control"
+                       @bind-Value="Model.PhoneNumber" />
+
+            <ValidationMessage
+                For="@(() => Model.PhoneNumber)" />
+        </div>
+
+        <div class="col-md-12">
+            <label class="form-label" for="email">
+                Email
+            </label>
+
+            <InputText id="email"
+                       type="email"
+                       class="form-control"
+                       @bind-Value="Model.Email" />
+
+            <ValidationMessage
+                For="@(() => Model.Email)" />
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Location Information -->
+
+<div class="card p-4 mb-4">
+
+    <h5 class="mb-3">Location Information</h5>
+
+    <div class="row g-3">
+
+        <div class="col-md-12">
+            <label class="form-label" for="address">
+                Address
+            </label>
+
+            <InputText id="address"
+                       class="form-control"
+                       @bind-Value="Model.Address" />
+
+            <ValidationMessage
+                For="@(() => Model.Address)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="city">
+                City
+            </label>
+
+            <InputText id="city"
+                       class="form-control"
+                       @bind-Value="Model.City" />
+
+            <ValidationMessage
+                For="@(() => Model.City)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="postalCode">
+                Postal Code
+            </label>
+
+            <InputText id="postalCode"
+                       class="form-control"
+                       @bind-Value="Model.PostalCode" />
+
+            <ValidationMessage
+                For="@(() => Model.PostalCode)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="countryCode">
+                Country Code
+            </label>
+
+            <InputText id="countryCode"
+                       class="form-control"
+                       maxlength="2"
+                       placeholder="SE"
+                       @bind-Value="Model.CountryCode" />
+
+            <ValidationMessage
+                For="@(() => Model.CountryCode)" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="timeZone">
+                Timezone *
+            </label>
+
+            <InputSelect id="timeZone"
+                         class="form-select"
+                         @bind-Value="Model.TimeZone">
+
+                @if (!timeZones.Contains(Model.TimeZone))
+                {
+                    <option value="@Model.TimeZone">
+                        @Model.TimeZone (Existing)
+                    </option>
+                }
+
+                @foreach (var timeZone in timeZones)
+                {
+                    <option value="@timeZone">
+                        @timeZone
+                    </option>
+                }
+
+            </InputSelect>
+
+            <ValidationMessage
+                For="@(() => Model.TimeZone)" />
+
+            <div class="form-text">
+                Playlist schedules will follow
+                this outlet's local timezone.
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Screen Allocation -->
+
+<div class="card p-4 mb-4">
+
+    <h5 class="mb-3">Screen Allocation</h5>
+
+    <div class="row">
+
+        <div class="col-md-6">
+            <label class="form-label" for="maxScreens">
+                Maximum Screens *
+            </label>
+
+            <InputNumber id="maxScreens"
+                         class="form-control"
+                         min="0"
+                         @bind-Value="Model.MaxScreens" />
+
+            <ValidationMessage
+                For="@(() => Model.MaxScreens)" />
+
+            <div class="form-text">
+                Maximum number of screens this outlet
+                is permitted to register.
+                Set to zero to allocate no screens.
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public OutletDetailsRequest Model { get; set; } = null!;
+
+    private readonly IReadOnlyList<string> timeZones =
+        TimeZoneHelper.GetIanaTimeZones();
+}

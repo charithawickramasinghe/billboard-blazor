@@ -1,0 +1,356 @@
+
+@page "/admin/companies/{CompanyId:guid}/outlets/create"
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Outlets
+@using billboard_app.Services.Outlets.Models
+@using billboard_app.Utilities
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject IOutletService OutletService
+@inject NavigationManager Navigation
+@inject ILogger<OutletCreate> Logger
+
+<PageTitle>Add Outlet</PageTitle>
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+
+        <li class="breadcrumb-item">
+            <a href="/admin/companies">
+                Companies
+            </a>
+        </li>
+
+        @if (company != null)
+        {
+            <li class="breadcrumb-item">
+                @company.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+            <a href="@OutletListUrl">
+                Outlets
+            </a>
+        </li>
+
+        <li class="breadcrumb-item active"
+            aria-current="page">
+            Create
+        </li>
+
+    </ol>
+</nav>
+
+<h1>Add Outlet</h1>
+
+@if (isLoading)
+{
+    <p>Loading company information...</p>
+}
+else if (company == null)
+{
+    <div class="alert alert-warning">
+        @(errorMessage ?? "Company not found.")
+    </div>
+
+    <a href="/admin/companies"
+       class="btn btn-outline-secondary">
+        Back to Companies
+    </a>
+}
+else if (!company.IsActive)
+{
+    <div class="alert alert-warning">
+        This company is inactive.
+        New outlets cannot be created until
+        the company is reactivated.
+    </div>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else
+{
+    <p class="text-muted">
+        Create a new outlet for
+        <strong>@company.Name</strong>.
+    </p>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    <EditForm Model="@model"
+              OnValidSubmit="@SaveAsync"
+              FormName="CreateOutlet">
+
+        <DataAnnotationsValidator />
+
+        <ValidationSummary />
+
+        <!-- Outlet Information -->
+
+        <div class="card p-4 mb-4">
+
+            <h5 class="mb-3">Outlet Information</h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-12">
+
+                    <label class="form-label"
+                           for="outletName">
+                        Outlet Name *
+                    </label>
+
+                    <InputText id="outletName"
+                               class="form-control"
+                               @bind-Value="model.Name" />
+
+                    <ValidationMessage
+                        For="@(() => model.Name)" />
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <label class="form-label"
+                           for="contactName">
+                        Contact Name
+                    </label>
+
+                    <InputText id="contactName"
+                               class="form-control"
+                               @bind-Value="model.ContactName" />
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <label class="form-label"
+                           for="phoneNumber">
+                        Phone Number
+                    </label>
+
+                    <InputText id="phoneNumber"
+                               type="tel"
+                               class="form-control"
+                               @bind-Value="model.PhoneNumber" />
+
+                    <ValidationMessage
+                        For="@(() => model.PhoneNumber)" />
+
+                </div>
+
+                <div class="col-md-12">
+
+                    <label class="form-label"
+                           for="email">
+                        Email
+                    </label>
+
+                    <InputText id="email"
+                               type="email"
+                               class="form-control"
+                               @bind-Value="model.Email" />
+
+                    <ValidationMessage
+                        For="@(() => model.Email)" />
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <OutletFormFields Model="@model" />
+
+        <!-- Account Status -->
+
+        <div class="card p-4 mb-4">
+
+            <h5 class="mb-3">Account Status</h5>
+
+            <div class="form-check">
+
+                <InputCheckbox id="isActive"
+                               class="form-check-input"
+                               @bind-Value="model.IsActive" />
+
+                <label class="form-check-label"
+                       for="isActive">
+                    Active Outlet
+                </label>
+
+            </div>
+
+            <div class="form-text">
+                Inactive outlets will not be eligible
+                for normal screen operations.
+            </div>
+
+        </div>
+
+        <!-- Form Actions -->
+
+        <div class="d-flex justify-content-end gap-2">
+
+            <a href="@OutletListUrl"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    disabled="@isSaving">
+
+                @(isSaving
+                    ? "Saving..."
+                    : "Create Outlet")
+
+            </button>
+
+        </div>
+
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public Guid CompanyId { get; set; }
+
+    private Company? company;
+
+    private CreateOutletRequest model = new();
+
+    private IReadOnlyList<string> timeZones =
+        TimeZoneHelper.GetIanaTimeZones();
+
+    private bool isLoading = true;
+
+    private bool isSaving;
+
+    private string? errorMessage;
+
+    private string OutletListUrl =>
+        $"/admin/companies/{CompanyId}/outlets";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        company = null;
+        model = new CreateOutletRequest();
+
+        try
+        {
+            company = await CompanyService
+                .GetByIdAsync(CompanyId);
+
+            if (company == null)
+            {
+                return;
+            }
+
+            // Inherit the company's country code.
+            model.CountryCode = company.CountryCode;
+
+            // Suggested timezone for Swedish outlets.
+            if (string.Equals(
+                    company.CountryCode,
+                    "SE",
+                    StringComparison.OrdinalIgnoreCase) &&
+                timeZones.Contains("Europe/Stockholm"))
+            {
+                model.TimeZone = "Europe/Stockholm";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load company {CompanyId}.",
+                CompanyId);
+
+            errorMessage =
+                "Unable to load company information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving ||
+            company == null ||
+            !company.IsActive)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        var companyId = CompanyId;
+
+        try
+        {
+            await OutletService.CreateAsync(
+                companyId,
+                model);
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogWarning(
+                ex,
+                "Outlet creation rejected for company {CompanyId}.",
+                companyId);
+
+            errorMessage =
+                "Unable to create the outlet. Verify that " +
+                "the company exists and is still active.";
+
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to create outlet for company {CompanyId}.",
+                companyId);
+
+            errorMessage =
+                "Unable to create the outlet. Please try again.";
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        Navigation.NavigateTo(
+            $"/admin/companies/{companyId}/outlets");
+    }
+}

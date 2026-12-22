@@ -1,0 +1,356 @@
+
+@page "/admin/companies/{CompanyId:guid}/outlets/edit/{OutletId:guid}"
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Outlets
+@using billboard_app.Services.Outlets.Models
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject IOutletService OutletService
+@inject NavigationManager Navigation
+@inject ILogger<OutletEdit> Logger
+
+<PageTitle>Edit Outlet</PageTitle>
+
+<nav aria-label="breadcrumb">
+
+    <ol class="breadcrumb">
+
+        <li class="breadcrumb-item">
+            <a href="/admin/companies">
+                Companies
+            </a>
+        </li>
+
+        @if (company != null)
+        {
+            <li class="breadcrumb-item">
+                @company.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+            <a href="@OutletListUrl">
+                Outlets
+            </a>
+        </li>
+
+        <li class="breadcrumb-item active"
+            aria-current="page">
+            Edit
+        </li>
+
+    </ol>
+
+</nav>
+
+<h1>Edit Outlet</h1>
+
+@if (isLoading)
+{
+    <p>Loading outlet information...</p>
+}
+else if (company == null || outlet == null || model == null)
+{
+    <div class="alert alert-warning">
+        @(errorMessage ?? "Company or outlet not found.")
+    </div>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else
+{
+    <p class="text-muted">
+        Update outlet information for
+        <strong>@company.Name</strong>.
+    </p>
+
+    @if (!company.IsActive)
+    {
+        <div class="alert alert-warning">
+            This company is inactive.
+            Outlet information can still be edited,
+            but normal screen operations are suspended.
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    <EditForm Model="@model"
+              OnValidSubmit="@SaveAsync"
+              FormName="EditOutlet">
+
+        <DataAnnotationsValidator />
+
+        <ValidationSummary />
+
+        <OutletFormFields Model="@model" />
+
+        <!-- Account Information -->
+
+        <div class="card p-4 mb-4">
+
+            <h5 class="mb-3">Account Information</h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+
+                    <div class="text-muted">
+                        Outlet Status
+                    </div>
+
+                    @if (outlet.IsActive)
+                    {
+                        <span class="badge bg-success">
+                            Active
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">
+                            Inactive
+                        </span>
+                    }
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <div class="text-muted">
+                        Effective Status
+                    </div>
+
+                    @if (company.IsActive && outlet.IsActive)
+                    {
+                        <span class="badge bg-success">
+                            Enabled
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning text-dark">
+                            Suspended
+                        </span>
+                    }
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <div class="text-muted">
+                        Created At (UTC)
+                    </div>
+
+                    @outlet.CreatedAt.ToString("yyyy-MM-dd HH:mm")
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <div class="text-muted">
+                        Last Updated (UTC)
+                    </div>
+
+                    @(outlet.UpdatedAt?.ToString("yyyy-MM-dd HH:mm")
+                        ?? "Not updated yet")
+
+                </div>
+
+            </div>
+
+            <div class="form-text mt-3">
+                Outlet activation and deactivation
+                are managed separately.
+            </div>
+
+        </div>
+
+        <!-- Form Actions -->
+
+        <div class="d-flex justify-content-end gap-2">
+
+            <a href="@OutletListUrl"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    disabled="@isSaving">
+
+                @(isSaving
+                    ? "Saving..."
+                    : "Save Changes")
+
+            </button>
+
+        </div>
+
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public Guid CompanyId { get; set; }
+
+    [Parameter]
+    public Guid OutletId { get; set; }
+
+    private Company? company;
+
+    private Outlet? outlet;
+
+    private UpdateOutletRequest? model;
+
+    private bool isLoading = true;
+
+    private bool isSaving;
+
+    private string? errorMessage;
+
+    private string OutletListUrl =>
+        $"/admin/companies/{CompanyId}/outlets";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadOutletAsync();
+    }
+
+    private async Task LoadOutletAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        company = null;
+        outlet = null;
+        model = null;
+
+        try
+        {
+            company = await CompanyService
+                .GetByIdAsync(CompanyId);
+
+            if (company == null)
+            {
+                errorMessage = "Company not found.";
+                return;
+            }
+
+            outlet = await OutletService
+                .GetByIdAsync(CompanyId, OutletId);
+
+            if (outlet == null)
+            {
+                errorMessage =
+                    "Outlet not found for this company.";
+
+                return;
+            }
+
+            model = new UpdateOutletRequest
+            {
+                Name = outlet.Name,
+                ContactName = outlet.ContactName,
+                Email = outlet.Email,
+                PhoneNumber = outlet.PhoneNumber,
+                Address = outlet.Address,
+                City = outlet.City,
+                PostalCode = outlet.PostalCode,
+                CountryCode = outlet.CountryCode,
+                TimeZone = outlet.TimeZone,
+                MaxScreens = outlet.MaxScreens
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load outlet {OutletId} " +
+                "for company {CompanyId}.",
+                OutletId,
+                CompanyId);
+
+            errorMessage =
+                "Unable to load outlet information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving ||
+            company == null ||
+            outlet == null ||
+            model == null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+
+        try
+        {
+            var updated = await OutletService.UpdateAsync(
+                companyId,
+                outletId,
+                model);
+
+            if (!updated)
+            {
+                errorMessage =
+                    "Outlet no longer exists for this company.";
+
+                return;
+            }
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to update outlet {OutletId} " +
+                "for company {CompanyId}.",
+                outletId,
+                companyId);
+
+            errorMessage =
+                "Unable to update the outlet. Please try again.";
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        Navigation.NavigateTo(
+            $"/admin/companies/{companyId}/outlets");
+    }
+}
