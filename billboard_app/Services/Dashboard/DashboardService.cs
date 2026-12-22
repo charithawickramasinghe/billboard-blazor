@@ -1,3 +1,4 @@
+
 using billboard_app.Data;
 using billboard_app.Security;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -18,6 +19,7 @@ public class DashboardService : IDashboardService
         AuthenticationStateProvider authenticationStateProvider)
     {
         _contextFactory = contextFactory;
+
         _authenticationStateProvider =
             authenticationStateProvider;
     }
@@ -45,23 +47,68 @@ public class DashboardService : IDashboardService
         await using var context =
             await _contextFactory.CreateDbContextAsync();
 
-        var counts = await context.Companies
+        // Company Statistics
+
+        var companyStatistics = await context.Companies
             .AsNoTracking()
-            .GroupBy(x => x.IsActive)
+            .GroupBy(x => 1)
             .Select(group => new
             {
-                IsActive = group.Key,
-                Count = group.Count()
+                TotalCompanies = group.Count(),
+
+                ActiveCompanies = group.Count(
+                    x => x.IsActive)
             })
-            .ToListAsync();
+            .FirstOrDefaultAsync();
+
+        // Outlet Statistics
+
+        var outletStatistics = await context.Outlets
+            .AsNoTracking()
+            .GroupBy(x => 1)
+            .Select(group => new
+            {
+                TotalOutlets = group.Count(),
+
+                ActiveOutlets = group.Count(
+                    x => x.IsActive),
+
+                EnabledOutlets = group.Count(
+                    x => x.IsActive &&
+                         x.Company.IsActive),
+
+                AllocatedScreenCapacity = group.Sum(
+                    x => (long)x.MaxScreens),
+
+                EnabledScreenCapacity = group.Sum(
+                    x => x.IsActive && x.Company.IsActive
+                        ? (long)x.MaxScreens
+                        : 0L)
+            })
+            .FirstOrDefaultAsync();
 
         return new DashboardStatistics
         {
-            TotalCompanies = counts.Sum(x => x.Count),
+            TotalCompanies =
+                companyStatistics?.TotalCompanies ?? 0,
 
-            ActiveCompanies = counts
-                .Where(x => x.IsActive)
-                .Sum(x => x.Count)
+            ActiveCompanies =
+                companyStatistics?.ActiveCompanies ?? 0,
+
+            TotalOutlets =
+                outletStatistics?.TotalOutlets ?? 0,
+
+            ActiveOutlets =
+                outletStatistics?.ActiveOutlets ?? 0,
+
+            EnabledOutlets =
+                outletStatistics?.EnabledOutlets ?? 0,
+
+            AllocatedScreenCapacity =
+                outletStatistics?.AllocatedScreenCapacity ?? 0,
+
+            EnabledScreenCapacity =
+                outletStatistics?.EnabledScreenCapacity ?? 0
         };
     }
 }
