@@ -374,6 +374,70 @@ namespace billboard_app.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("billboard_app.Data.Entities.Screen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Orientation")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OutletId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ResolutionHeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ResolutionWidth")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("OutletId");
+
+                    b.HasIndex("CompanyId", "OutletId", "Name");
+
+                    b.ToTable("screens", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_screens_orientation", "\"Orientation\" IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_screens_resolution", "(\n    \"ResolutionWidth\" IS NULL\n    AND \"ResolutionHeight\" IS NULL\n)\nOR\n(\n    \"ResolutionWidth\" IS NOT NULL\n    AND \"ResolutionHeight\" IS NOT NULL\n    AND \"ResolutionWidth\" > 0\n    AND \"ResolutionHeight\" > 0\n)");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -436,9 +500,36 @@ namespace billboard_app.Data.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("billboard_app.Data.Entities.Screen", b =>
+                {
+                    b.HasOne("billboard_app.Data.Entities.Company", "Company")
+                        .WithMany("Screens")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("billboard_app.Data.Entities.Outlet", "Outlet")
+                        .WithMany("Screens")
+                        .HasForeignKey("CompanyId", "OutletId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("Outlet");
+                });
+
             modelBuilder.Entity("billboard_app.Data.Entities.Company", b =>
                 {
                     b.Navigation("Outlets");
+
+                    b.Navigation("Screens");
+                });
+
+            modelBuilder.Entity("billboard_app.Data.Entities.Outlet", b =>
+                {
+                    b.Navigation("Screens");
                 });
 #pragma warning restore 612, 618
         }

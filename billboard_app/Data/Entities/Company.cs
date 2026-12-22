@@ -32,4 +32,5 @@ public class Company
     
     // Navigation property
     public ICollection<Outlet> Outlets { get; set; } = new List<Outlet>();
+    public ICollection<Screen> Screens { get; set; } = new List<Screen>();
 }
