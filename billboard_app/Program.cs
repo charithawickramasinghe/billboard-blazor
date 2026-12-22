@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using billboard_app.Services.Companies;
 using billboard_app.Services.Dashboard;
 using billboard_app.Services.Outlets;
+using billboard_app.Services.Screens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -52,6 +53,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddScoped<ICompanyService, CompanyService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IOutletService, OutletService>();
+builder.Services.AddScoped<IScreenService, ScreenService>();
 
 var app = builder.Build();
 

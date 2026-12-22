@@ -16,6 +16,7 @@ public class ApplicationDbContext
 
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Outlet> Outlets => Set<Outlet>();
+    public DbSet<Screen> Screens => Set<Screen>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -89,6 +90,11 @@ public class ApplicationDbContext
             });
 
             entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new
+            {
+                x.CompanyId,
+                x.Id
+            });
 
             entity.Property(x => x.CompanyId)
                 .IsRequired();
@@ -147,6 +153,99 @@ public class ApplicationDbContext
                 x.Name
             });
         });
+        
+        
+builder.Entity<Screen>(entity =>
+{
+    entity.ToTable("screens", table =>
+    {
+        table.HasCheckConstraint(
+            "CK_screens_orientation",
+            "\"Orientation\" IN (0, 1)");
+
+        table.HasCheckConstraint(
+            "CK_screens_resolution",
+            """
+            (
+                "ResolutionWidth" IS NULL
+                AND "ResolutionHeight" IS NULL
+            )
+            OR
+            (
+                "ResolutionWidth" IS NOT NULL
+                AND "ResolutionHeight" IS NOT NULL
+                AND "ResolutionWidth" > 0
+                AND "ResolutionHeight" > 0
+            )
+            """);
+    });
+
+    entity.HasKey(x => x.Id);
+
+    entity.Property(x => x.CompanyId)
+        .IsRequired();
+
+    entity.Property(x => x.OutletId)
+        .IsRequired();
+
+    entity.Property(x => x.Name)
+        .IsRequired()
+        .HasMaxLength(200);
+
+    entity.Property(x => x.Description)
+        .HasMaxLength(1000);
+
+    entity.Property(x => x.Location)
+        .HasMaxLength(300);
+
+    entity.Property(x => x.Orientation)
+        .HasConversion<int>()
+        .IsRequired();
+
+    entity.Property(x => x.IsActive)
+        .HasDefaultValue(true)
+        .HasSentinel(true);
+
+    entity.Property(x => x.CreatedAt)
+        .IsRequired();
+
+    // Company relationship
+
+    entity.HasOne(x => x.Company)
+        .WithMany(x => x.Screens)
+        .HasForeignKey(x => x.CompanyId)
+        .OnDelete(DeleteBehavior.Restrict);
+
+    // Tenant-safe outlet relationship
+
+    entity.HasOne(x => x.Outlet)
+        .WithMany(x => x.Screens)
+        .HasForeignKey(x => new
+        {
+            x.CompanyId,
+            x.OutletId
+        })
+        .HasPrincipalKey(x => new
+        {
+            x.CompanyId,
+            x.Id
+        })
+        .OnDelete(DeleteBehavior.Restrict);
+
+    // Indexes
+
+    entity.HasIndex(x => x.CompanyId);
+
+    entity.HasIndex(x => x.OutletId);
+
+    entity.HasIndex(x => new
+    {
+        x.CompanyId,
+        x.OutletId,
+        x.Name
+    });
+});
+
 
     }
 }
