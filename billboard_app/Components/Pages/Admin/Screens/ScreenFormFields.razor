@@ -1,0 +1,278 @@
+
+@using billboard_app.Data.Enums
+@using billboard_app.Services.Screens.Models
+@using Microsoft.AspNetCore.Components.Forms
+
+<!-- Screen Information -->
+
+<div class="card mb-4">
+
+    <div class="card-body">
+
+        <h5 class="mb-3">Screen Information</h5>
+
+        <div class="mb-3">
+
+            <label class="form-label">
+                Screen Name *
+            </label>
+
+            <InputText class="form-control"
+                       @bind-Value="Model.Name"
+                       placeholder="Main Menu Screen" />
+
+            <ValidationMessage
+                For="@(() => Model.Name)" />
+
+        </div>
+
+        <div class="mb-3">
+
+            <label class="form-label">
+                Description
+            </label>
+
+            <InputTextArea class="form-control"
+                           @bind-Value="Model.Description"
+                           rows="3"
+                           placeholder="Describe the purpose of this screen" />
+
+            <ValidationMessage
+                For="@(() => Model.Description)" />
+
+        </div>
+
+        <div class="mb-3">
+
+            <label class="form-label">
+                Location
+            </label>
+
+            <InputText class="form-control"
+                       @bind-Value="Model.Location"
+                       placeholder="Main Counter, Entrance, etc." />
+
+            <ValidationMessage
+                For="@(() => Model.Location)" />
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Display Configuration -->
+
+<div class="card mb-4">
+
+    <div class="card-body">
+
+        <h5 class="mb-3">
+            Display Configuration
+        </h5>
+
+        <div class="mb-3">
+
+            <label class="form-label">
+                Orientation *
+            </label>
+
+            <InputSelect class="form-select"
+                         @bind-Value="Model.Orientation">
+
+                <option value="@ScreenOrientation.Landscape">
+                    Landscape
+                </option>
+
+                <option value="@ScreenOrientation.Portrait">
+                    Portrait
+                </option>
+
+            </InputSelect>
+
+            <ValidationMessage
+                For="@(() => Model.Orientation)" />
+
+        </div>
+
+        <!-- Orientation Preview -->
+
+        <div class="bg-light rounded p-4 mb-3
+                    d-flex justify-content-center">
+
+            <div style="@PreviewStyle">
+
+                <div class="d-flex flex-column
+                            justify-content-center
+                            align-items-center
+                            text-white h-100">
+
+                    <strong>
+                        @Model.Orientation
+                    </strong>
+
+                    <small>
+                        @ResolutionText
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Resolution -->
+
+        <div class="row g-3 mb-3">
+
+            <div class="col-md-6">
+
+                <label class="form-label">
+                    Resolution Width (px)
+                </label>
+
+                <InputNumber class="form-control"
+                             @bind-Value="Model.ResolutionWidth"
+                             min="1"
+                             placeholder="1920" />
+
+                <ValidationMessage
+                    For="@(() => Model.ResolutionWidth)" />
+
+            </div>
+
+            <div class="col-md-6">
+
+                <label class="form-label">
+                    Resolution Height (px)
+                </label>
+
+                <InputNumber class="form-control"
+                             @bind-Value="Model.ResolutionHeight"
+                             min="1"
+                             placeholder="1080" />
+
+                <ValidationMessage
+                    For="@(() => Model.ResolutionHeight)" />
+
+            </div>
+
+        </div>
+
+        <label class="form-label">
+            Resolution Presets
+        </label>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="() => ApplyPreset(
+                        1920, 1080,
+                        ScreenOrientation.Landscape)">
+                Full HD
+            </button>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="() => ApplyPreset(
+                        3840, 2160,
+                        ScreenOrientation.Landscape)">
+                4K UHD
+            </button>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="() => ApplyPreset(
+                        1080, 1920,
+                        ScreenOrientation.Portrait)">
+                Portrait HD
+            </button>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="ClearResolution">
+                Unknown
+            </button>
+
+        </div>
+
+        <div class="small text-muted">
+
+            Resolution is optional. Provide both
+            dimensions or leave both empty.
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public ScreenDetailsRequest Model { get; set; }
+        = null!;
+
+    [CascadingParameter]
+    private EditContext? CurrentEditContext { get; set; }
+
+    private string PreviewStyle =>
+        Model.Orientation == ScreenOrientation.Portrait
+            ? "width: 120px; aspect-ratio: 9/16; " +
+              "background: #212529; border: 6px solid #495057; " +
+              "border-radius: 6px;"
+            : "width: 260px; max-width: 100%; " +
+              "aspect-ratio: 16/9; background: #212529; " +
+              "border: 6px solid #495057; border-radius: 6px;";
+
+    private string ResolutionText =>
+        Model.ResolutionWidth.HasValue &&
+        Model.ResolutionHeight.HasValue
+            ? $"{Model.ResolutionWidth} × " +
+              $"{Model.ResolutionHeight}"
+            : "Resolution unknown";
+
+    private void ApplyPreset(
+        int width,
+        int height,
+        ScreenOrientation orientation)
+    {
+        Model.ResolutionWidth = width;
+        Model.ResolutionHeight = height;
+        Model.Orientation = orientation;
+
+        NotifyDisplayFieldsChanged();
+    }
+
+    private void ClearResolution()
+    {
+        Model.ResolutionWidth = null;
+        Model.ResolutionHeight = null;
+
+        NotifyDisplayFieldsChanged();
+    }
+
+    private void NotifyDisplayFieldsChanged()
+    {
+        if (CurrentEditContext == null)
+        {
+            return;
+        }
+
+        CurrentEditContext.NotifyFieldChanged(
+            new FieldIdentifier(
+                Model,
+                nameof(Model.ResolutionWidth)));
+
+        CurrentEditContext.NotifyFieldChanged(
+            new FieldIdentifier(
+                Model,
+                nameof(Model.ResolutionHeight)));
+
+        CurrentEditContext.NotifyFieldChanged(
+            new FieldIdentifier(
+                Model,
+                nameof(Model.Orientation)));
+    }
+}

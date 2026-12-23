@@ -1,0 +1,766 @@
+
+@page "/admin/companies/{CompanyId:guid}/outlets/{OutletId:guid}/screens"
+@rendermode InteractiveServer
+
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Outlets
+@using billboard_app.Services.Screens
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject IOutletService OutletService
+@inject IScreenService ScreenService
+@inject ILogger<ScreenList> Logger
+
+<PageTitle>Manage Screens</PageTitle>
+
+<!-- Breadcrumb -->
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+
+        <li class="breadcrumb-item">
+            <a href="/admin/companies">
+                Companies
+            </a>
+        </li>
+
+        @if (company != null)
+        {
+            <li class="breadcrumb-item">
+                @company.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+            <a href="@OutletListUrl">
+                Outlets
+            </a>
+        </li>
+
+        @if (outlet != null)
+        {
+            <li class="breadcrumb-item">
+                @outlet.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item active"
+            aria-current="page">
+            Screens
+        </li>
+
+    </ol>
+</nav>
+
+@if (isLoading)
+{
+    <p>Loading screens...</p>
+}
+else if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+
+    <button type="button"
+            class="btn btn-outline-primary"
+            @onclick="LoadScreensAsync">
+        Retry
+    </button>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else if (company == null)
+{
+    <div class="alert alert-warning">
+        Company not found.
+    </div>
+
+    <a href="/admin/companies"
+       class="btn btn-outline-secondary">
+        Back to Companies
+    </a>
+}
+else if (outlet == null)
+{
+    <div class="alert alert-warning">
+        Outlet not found for this company.
+    </div>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else
+{
+    <!-- Page Header -->
+
+    <div class="d-flex flex-wrap
+                justify-content-between
+                align-items-center gap-3 mb-4">
+
+        <div>
+
+            <h1>Manage Screens</h1>
+
+            <h5>@outlet.Name</h5>
+
+            <p class="text-muted mb-2">
+                @company.Name
+            </p>
+
+            <div class="d-flex flex-wrap gap-2">
+
+                @if (company.IsActive)
+                {
+                    <span class="badge bg-success">
+                        Company Active
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">
+                        Company Inactive
+                    </span>
+                }
+
+                @if (outlet.IsActive)
+                {
+                    <span class="badge bg-success">
+                        Outlet Active
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">
+                        Outlet Inactive
+                    </span>
+                }
+
+            </div>
+
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+
+            <button type="button"
+                    class="btn btn-outline-primary"
+                    @onclick="LoadScreensAsync">
+                Refresh
+            </button>
+
+            <a href="@OutletListUrl"
+               class="btn btn-outline-secondary">
+                Back to Outlets
+            </a>
+
+            
+            @if (CanRegisterScreen)
+            {
+                <a href="@RegisterScreenUrl"
+                   class="btn btn-primary">
+
+                    + Register Screen
+
+                </a>
+            }
+            else
+            {
+                <button type="button"
+                        class="btn btn-primary"
+                        disabled
+                        title="@RegistrationUnavailableReason">
+
+                    + Register Screen
+
+                </button>
+            }
+
+
+        </div>
+
+    </div>
+
+    <!-- Administrative Warnings -->
+
+    @if (!company.IsActive)
+    {
+        <div class="alert alert-warning">
+            This company is inactive.
+            Screen registration is unavailable,
+            and all screens are administratively suspended.
+        </div>
+    }
+    else if (!outlet.IsActive)
+    {
+        <div class="alert alert-warning">
+            This outlet is inactive.
+            Screen registration is unavailable,
+            and all screens are administratively suspended.
+        </div>
+    }
+
+    @if (IsOverallocated)
+    {
+        <div class="alert alert-danger">
+            The registered screen count exceeds
+            this outlet's maximum allocation.
+            Review the screen allocation settings.
+        </div>
+    }
+    else if (IsAllocationFull)
+    {
+        <div class="alert alert-warning">
+            Maximum screen allocation reached.
+            No additional screens can be registered.
+        </div>
+    }
+
+    <!-- Screen Statistics -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Registered Screens
+                    </div>
+
+                    <h2 class="mb-0">
+                        @RegisteredScreenCount
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Active Screens
+                    </div>
+
+                    <h2 class="text-success mb-0">
+                        @ActiveScreenCount
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Inactive Screens
+                    </div>
+
+                    <h2 class="text-secondary mb-0">
+                        @InactiveScreenCount
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Maximum Screens
+                    </div>
+
+                    <h2 class="mb-0">
+                        @MaximumScreens
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Available Slots
+                    </div>
+
+                    <h2 class="@(AvailableSlots > 0
+                        ? "text-success mb-0"
+                        : "text-warning mb-0")">
+
+                        @AvailableSlots
+
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">
+                        Enabled Screens
+                    </div>
+
+                    <h2 class="text-success mb-0">
+                        @EnabledScreenCount
+                    </h2>
+
+                    <div class="small text-muted">
+                        Company, outlet and screen are active
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Screen Allocation Usage -->
+
+    <div class="card mb-4">
+
+        <div class="card-body">
+
+            <h5 class="mb-3">
+                Screen Allocation Usage
+            </h5>
+
+            <div class="d-flex flex-wrap
+                        justify-content-between
+                        gap-2 mb-2">
+
+                <span>
+                    @RegisteredScreenCount of
+                    @MaximumScreens screens registered
+                </span>
+
+                <strong>
+                    @if (MaximumScreens == 0)
+                    {
+                        <span>Not allocated</span>
+                    }
+                    else
+                    {
+                        <span>
+                            @(AllocationUsage.ToString("0.#"))%
+                        </span>
+                    }
+                </strong>
+
+            </div>
+
+            <div class="progress"
+                 style="height: 24px;"
+                 role="img"
+                 aria-label="@AllocationSummary">
+
+                <div class="progress-bar @AllocationProgressClass"
+                     style="@AllocationProgressWidth">
+                </div>
+
+            </div>
+
+            <div class="d-flex flex-wrap
+                        justify-content-between
+                        gap-2 mt-2">
+
+                <span class="text-muted">
+                    Used slots: @RegisteredScreenCount
+                </span>
+
+                <span class="text-muted">
+                    Available slots: @AvailableSlots
+                </span>
+
+            </div>
+
+            <p class="small text-muted mt-3 mb-0">
+                All registered screens consume
+                allocated capacity, including inactive
+                and unpaired screens.
+            </p>
+
+        </div>
+
+    </div>
+
+    <!-- Screen Listing -->
+
+    <h4 class="mb-3">Registered Screens</h4>
+
+    @if (screens.Count == 0)
+    {
+        <div class="card">
+
+            <div class="card-body text-center py-5">
+
+                <h5>No screens registered yet</h5>
+
+                <p class="text-muted mb-0">
+                    Screens registered for this outlet
+                    will appear here.
+                </p>
+
+            </div>
+
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+                    <tr>
+                        <th>Screen Name</th>
+                        <th>Location</th>
+                        <th>Orientation</th>
+                        <th>Resolution</th>
+                        <th>Screen Status</th>
+                        <th>Effective Status</th>
+                        <th>Last Seen</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var screen in screens)
+                    {
+                        <tr @key="screen.Id">
+
+                            <td>
+                                <strong>@screen.Name</strong>
+
+                                @if (!string.IsNullOrWhiteSpace(
+                                    screen.Description))
+                                {
+                                    <div class="small text-muted">
+                                        @screen.Description
+                                    </div>
+                                }
+                            </td>
+
+                            <td>
+                                @(screen.Location ?? "-")
+                            </td>
+
+                            <td>
+                                @screen.Orientation
+                            </td>
+
+                            <td>
+                                @GetResolution(screen)
+                            </td>
+
+                            <td>
+                                @if (screen.IsActive)
+                                {
+                                    <span class="badge bg-success">
+                                        Active
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">
+                                        Inactive
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+                                @if (IsScreenEnabled(screen))
+                                {
+                                    <span class="badge bg-success">
+                                        Enabled
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning text-dark">
+                                        Suspended
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+                                @if (screen.LastSeenAt.HasValue)
+                                {
+                                    <span>
+                                        @screen.LastSeenAt.Value.ToString(
+                                            "yyyy-MM-dd HH:mm")
+                                        UTC
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">
+                                        Never connected
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+                                @screen.CreatedAt.ToString(
+                                    "yyyy-MM-dd")
+                            </td>
+
+                            
+                            <td>
+
+                                <div class="d-flex flex-wrap gap-2">
+
+                                    <a href="@($"/admin/companies/{CompanyId}/outlets/{OutletId}/screens/edit/{screen.Id}")"
+                                       class="btn btn-sm btn-outline-primary">
+
+                                        Edit
+
+                                    </a>
+
+                                </div>
+
+                            </td>
+
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+    }
+
+    <div class="small text-muted mt-3">
+        Device pairing and live connectivity monitoring
+        will be introduced in a later milestone.
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid CompanyId { get; set; }
+
+    [Parameter]
+    public Guid OutletId { get; set; }
+
+    private Company? company;
+
+    private Outlet? outlet;
+
+    private List<Screen> screens = new();
+
+    private bool isLoading = true;
+
+    private string? errorMessage;
+
+    private long loadVersion;
+
+    private string OutletListUrl =>
+        $"/admin/companies/{CompanyId}/outlets";
+    
+    
+    private string RegisterScreenUrl =>
+        $"/admin/companies/{CompanyId}" +
+        $"/outlets/{OutletId}/screens/create";
+
+    private bool CanRegisterScreen =>
+        !isLoading &&
+        company?.IsActive == true &&
+        outlet?.IsActive == true &&
+        AvailableSlots > 0;
+
+    private string RegistrationUnavailableReason =>
+        company?.IsActive != true
+            ? "The parent company is inactive."
+            : outlet?.IsActive != true
+                ? "The outlet is inactive."
+                : AvailableSlots == 0
+                    ? "Maximum screen allocation reached."
+                    : "Registration is currently unavailable.";
+
+    private int RegisteredScreenCount =>
+        screens.Count;
+
+    private int ActiveScreenCount =>
+        screens.Count(x => x.IsActive);
+
+    private int InactiveScreenCount =>
+        RegisteredScreenCount - ActiveScreenCount;
+
+    private int MaximumScreens =>
+        outlet?.MaxScreens ?? 0;
+
+    private int AvailableSlots =>
+        Math.Max(
+            0,
+            MaximumScreens - RegisteredScreenCount);
+
+    private int EnabledScreenCount =>
+        screens.Count(IsScreenEnabled);
+
+    private bool IsAllocationFull =>
+        outlet != null &&
+        RegisteredScreenCount >= MaximumScreens;
+
+    private bool IsOverallocated =>
+        outlet != null &&
+        RegisteredScreenCount > MaximumScreens;
+
+    private double AllocationUsage =>
+        MaximumScreens == 0
+            ? 0
+            : RegisteredScreenCount * 100.0 /
+              MaximumScreens;
+
+    private string AllocationProgressClass =>
+        IsOverallocated
+            ? "bg-danger"
+            : IsAllocationFull
+                ? "bg-warning"
+                : "bg-success";
+
+    private string AllocationProgressWidth =>
+        FormattableString.Invariant(
+            $"width: {Math.Clamp(
+                AllocationUsage, 0, 100)}%");
+
+    private string AllocationSummary =>
+        $"{RegisteredScreenCount} of " +
+        $"{MaximumScreens} screens registered";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadScreensAsync();
+    }
+
+    private async Task LoadScreensAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        company = null;
+        outlet = null;
+        screens = new List<Screen>();
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+
+        var currentVersion = ++loadVersion;
+
+        try
+        {
+            var loadedCompany =
+                await CompanyService.GetByIdAsync(
+                    companyId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            company = loadedCompany;
+
+            if (company == null)
+            {
+                return;
+            }
+
+            var loadedOutlet =
+                await OutletService.GetByIdAsync(
+                    companyId,
+                    outletId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            outlet = loadedOutlet;
+
+            if (outlet == null)
+            {
+                return;
+            }
+
+            var loadedScreens =
+                await ScreenService.GetByOutletIdAsync(
+                    companyId,
+                    outletId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            screens = loadedScreens;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load screens for outlet " +
+                "{OutletId} in company {CompanyId}.",
+                outletId,
+                companyId);
+
+            if (IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                errorMessage =
+                    "Unable to load outlet screens. " +
+                    "Please try again.";
+            }
+        }
+        finally
+        {
+            if (currentVersion == loadVersion)
+            {
+                isLoading = false;
+            }
+        }
+    }
+
+    private bool IsCurrentLoad(
+        long version,
+        Guid companyId,
+        Guid outletId)
+    {
+        return version == loadVersion &&
+               CompanyId == companyId &&
+               OutletId == outletId;
+    }
+
+    private bool IsScreenEnabled(Screen screen)
+    {
+        return company?.IsActive == true &&
+               outlet?.IsActive == true &&
+               screen.IsActive;
+    }
+
+    private static string GetResolution(Screen screen)
+    {
+        if (!screen.ResolutionWidth.HasValue ||
+            !screen.ResolutionHeight.HasValue)
+        {
+            return "Not specified";
+        }
+
+        return $"{screen.ResolutionWidth.Value} × " +
+               $"{screen.ResolutionHeight.Value}";
+    }
+}

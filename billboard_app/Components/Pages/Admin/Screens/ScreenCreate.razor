@@ -1,0 +1,585 @@
+
+@page "/admin/companies/{CompanyId:guid}/outlets/{OutletId:guid}/screens/create"
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Outlets
+@using billboard_app.Services.Screens
+@using billboard_app.Services.Screens.Models
+@using billboard_app.Services.Common
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject IOutletService OutletService
+@inject IScreenService ScreenService
+@inject NavigationManager Navigation
+@inject ILogger<ScreenCreate> Logger
+
+<PageTitle>Register Screen</PageTitle>
+
+<!-- Breadcrumb -->
+
+<nav aria-label="breadcrumb">
+
+    <ol class="breadcrumb">
+
+        <li class="breadcrumb-item">
+            <a href="/admin/companies">
+                Companies
+            </a>
+        </li>
+
+        @if (company != null)
+        {
+            <li class="breadcrumb-item">
+                @company.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+
+            <a href="@OutletListUrl">
+                Outlets
+            </a>
+
+        </li>
+
+        @if (outlet != null)
+        {
+            <li class="breadcrumb-item">
+                @outlet.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+
+            <a href="@ScreenListUrl">
+                Screens
+            </a>
+
+        </li>
+
+        <li class="breadcrumb-item active"
+            aria-current="page">
+            Register
+        </li>
+
+    </ol>
+
+</nav>
+
+<h1 class="mb-3">Register Screen</h1>
+
+@if (isLoading)
+{
+    <p>Loading screen registration...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger" role="alert">
+        @loadError
+    </div>
+
+    <button type="button"
+            class="btn btn-outline-primary"
+            @onclick="LoadContextAsync">
+        Retry
+    </button>
+
+    <a href="@ScreenListUrl"
+       class="btn btn-outline-secondary">
+        Back to Screens
+    </a>
+}
+else if (company == null)
+{
+    <div class="alert alert-warning">
+        Company not found.
+    </div>
+
+    <a href="/admin/companies"
+       class="btn btn-outline-secondary">
+        Back to Companies
+    </a>
+}
+else if (outlet == null)
+{
+    <div class="alert alert-warning">
+        Outlet not found for this company.
+    </div>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else
+{
+    <p class="text-muted">
+
+        Register a new digital billboard screen for
+        <strong>@outlet.Name</strong>
+        under
+        <strong>@company.Name</strong>.
+
+    </p>
+
+    <!-- Allocation Overview -->
+
+    <div class="card mb-4">
+
+        <div class="card-body">
+
+            <h5 class="mb-3">
+                Screen Allocation
+            </h5>
+
+            <div class="row g-3 mb-3">
+
+                <div class="col-4">
+
+                    <div class="text-muted">
+                        Registered
+                    </div>
+
+                    <h3>@registeredScreenCount</h3>
+
+                </div>
+
+                <div class="col-4">
+
+                    <div class="text-muted">
+                        Maximum
+                    </div>
+
+                    <h3>@outlet.MaxScreens</h3>
+
+                </div>
+
+                <div class="col-4">
+
+                    <div class="text-muted">
+                        Available
+                    </div>
+
+                    <h3 class="@(AvailableSlots > 0
+                        ? "text-success"
+                        : "text-warning")">
+
+                        @AvailableSlots
+
+                    </h3>
+
+                </div>
+
+            </div>
+
+            <div class="progress"
+                 style="height: 20px;"
+                 role="img"
+                 aria-label="Screen allocation usage">
+
+                <div class="progress-bar
+                            @(AvailableSlots == 0
+                                ? "bg-warning"
+                                : "bg-success")"
+                     style="@AllocationProgressWidth">
+
+                </div>
+
+            </div>
+
+            <div class="small text-muted mt-2">
+
+                Every registered screen consumes
+                one allocated slot.
+
+            </div>
+
+        </div>
+
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    @if (!company.IsActive)
+    {
+        <div class="alert alert-warning">
+
+            Cannot register a screen for an
+            inactive company.
+
+        </div>
+
+        <a href="@ScreenListUrl"
+           class="btn btn-outline-secondary">
+            Back to Screens
+        </a>
+    }
+    else if (!outlet.IsActive)
+    {
+        <div class="alert alert-warning">
+
+            Cannot register a screen for an
+            inactive outlet.
+
+        </div>
+
+        <a href="@ScreenListUrl"
+           class="btn btn-outline-secondary">
+            Back to Screens
+        </a>
+    }
+    else if (AvailableSlots == 0)
+    {
+        <div class="alert alert-warning">
+
+            Maximum screen allocation reached.
+            Contact the Platform Administrator
+            to increase the allocation.
+
+        </div>
+
+        <a href="@ScreenListUrl"
+           class="btn btn-outline-secondary">
+            Back to Screens
+        </a>
+    }
+    else
+    {
+        <EditForm Model="@model"
+                  OnValidSubmit="@SaveAsync"
+                  FormName="CreateScreen">
+
+            <DataAnnotationsValidator />
+
+            <ValidationSummary />
+
+            <fieldset disabled="@isSaving">
+
+                <ScreenFormFields Model="@model" />
+
+                <!-- Administrative Status -->
+
+                <div class="card mb-4">
+
+                    <div class="card-body">
+
+                        <h5 class="mb-3">
+                            Administrative Status
+                        </h5>
+
+                        <div class="form-check">
+
+                            <InputCheckbox
+                                id="screenIsActive"
+                                class="form-check-input"
+                                @bind-Value="model.IsActive" />
+
+                            <label class="form-check-label"
+                                   for="screenIsActive">
+
+                                Active Screen
+
+                            </label>
+
+                        </div>
+
+                        <div class="small text-muted mt-2">
+
+                            Inactive screens still consume
+                            allocated screen capacity.
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="alert alert-info">
+
+                    Registering a screen creates its
+                    logical record. Device pairing and
+                    playback configuration will be
+                    available in a later milestone.
+
+                </div>
+
+                <div class="d-flex flex-wrap
+                            justify-content-end gap-2">
+
+                    <a href="@ScreenListUrl"
+                       class="btn btn-outline-secondary">
+
+                        Cancel
+
+                    </a>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            disabled="@isSaving">
+
+                        @(isSaving
+                            ? "Registering..."
+                            : "Register Screen")
+
+                    </button>
+
+                </div>
+
+            </fieldset>
+
+        </EditForm>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid CompanyId { get; set; }
+
+    [Parameter]
+    public Guid OutletId { get; set; }
+
+    private Company? company;
+
+    private Outlet? outlet;
+
+    private CreateScreenRequest model = new();
+
+    private int registeredScreenCount;
+
+    private bool isLoading = true;
+
+    private bool isSaving;
+
+    private string? loadError;
+
+    private string? errorMessage;
+
+    private long loadVersion;
+
+    private string OutletListUrl =>
+        $"/admin/companies/{CompanyId}/outlets";
+
+    private string ScreenListUrl =>
+        $"/admin/companies/{CompanyId}" +
+        $"/outlets/{OutletId}/screens";
+
+    private int AvailableSlots =>
+        Math.Max(
+            0,
+            (outlet?.MaxScreens ?? 0) -
+            registeredScreenCount);
+
+    private bool CanRegister =>
+        company?.IsActive == true &&
+        outlet?.IsActive == true &&
+        AvailableSlots > 0;
+
+    private double AllocationUsage =>
+        outlet == null || outlet.MaxScreens == 0
+            ? 0
+            : registeredScreenCount * 100.0 /
+              outlet.MaxScreens;
+
+    private string AllocationProgressWidth =>
+        FormattableString.Invariant(
+            $"width: {Math.Clamp(
+                AllocationUsage, 0, 100)}%");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        model = new CreateScreenRequest();
+
+        errorMessage = null;
+
+        await LoadContextAsync();
+    }
+
+    private async Task LoadContextAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        company = null;
+        outlet = null;
+        registeredScreenCount = 0;
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+
+        var currentVersion = ++loadVersion;
+
+        try
+        {
+            var loadedCompany =
+                await CompanyService.GetByIdAsync(
+                    companyId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            company = loadedCompany;
+
+            if (company == null)
+            {
+                return;
+            }
+
+            var loadedOutlet =
+                await OutletService.GetByIdAsync(
+                    companyId,
+                    outletId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            outlet = loadedOutlet;
+
+            if (outlet == null)
+            {
+                return;
+            }
+
+            var screens =
+                await ScreenService.GetByOutletIdAsync(
+                    companyId,
+                    outletId);
+
+            if (!IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                return;
+            }
+
+            registeredScreenCount = screens.Count;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load screen registration " +
+                "for outlet {OutletId} in company {CompanyId}.",
+                outletId,
+                companyId);
+
+            if (IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                loadError =
+                    "Unable to load screen registration. " +
+                    "Please try again.";
+            }
+        }
+        finally
+        {
+            if (currentVersion == loadVersion)
+            {
+                isLoading = false;
+            }
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving || isLoading || !CanRegister)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+        var request = model;
+        var currentVersion = loadVersion;
+
+        try
+        {
+            await ScreenService.CreateAsync(
+                companyId,
+                outletId,
+                request);
+        }
+        catch (ValidationException ex)
+        {
+            if (IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                errorMessage = ex.Message;
+            }
+
+            return;
+        }
+        catch (BusinessRuleException ex)
+        {
+            if (IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                errorMessage = ex.Message;
+
+                await LoadContextAsync();
+            }
+
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to register screen for outlet " +
+                "{OutletId} in company {CompanyId}.",
+                outletId,
+                companyId);
+
+            if (IsCurrentLoad(
+                currentVersion, companyId, outletId))
+            {
+                errorMessage =
+                    "Unable to register the screen. " +
+                    "Please try again.";
+            }
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        if (IsCurrentLoad(
+            currentVersion, companyId, outletId))
+        {
+            Navigation.NavigateTo(
+                $"/admin/companies/{companyId}" +
+                $"/outlets/{outletId}/screens");
+        }
+    }
+
+    private bool IsCurrentLoad(
+        long version,
+        Guid companyId,
+        Guid outletId)
+    {
+        return version == loadVersion &&
+               CompanyId == companyId &&
+               OutletId == outletId;
+    }
+}
