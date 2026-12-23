@@ -6,6 +6,9 @@ using billboard_app.Security;
 using billboard_app.Services.Screens.Models;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using billboard_app.Data.Concurrency;
+using billboard_app.Services.Common;
 
 namespace billboard_app.Services.Screens;
 
@@ -88,86 +91,112 @@ public class ScreenService : IScreenService
 
     // Register a screen
 
-    public async Task<Guid> CreateAsync(
-        Guid companyId,
-        Guid outletId,
-        CreateScreenRequest request)
+    
+public async Task<Guid> CreateAsync(Guid companyId, Guid outletId, CreateScreenRequest request) {
+    await EnsurePlatformAdminAsync();
+
+    ArgumentNullException.ThrowIfNull(request);
+
+    ValidateRequest(request);
+
+    await using var context =
+        await _contextFactory.CreateDbContextAsync();
+
+    // Start database transaction.
+
+    await using var transaction =
+        await context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+
+    // Lock the parent company first.
+
+    var company =
+        await DatabaseLockHelper.LockCompanyForReadAsync(
+            context,
+            companyId);
+
+    if (company == null)
     {
-        await EnsurePlatformAdminAsync();
-
-        ArgumentNullException.ThrowIfNull(request);
-
-        ValidateRequest(request);
-
-        await using var context =
-            await _contextFactory.CreateDbContextAsync();
-
-        var outlet = await context.Outlets
-            .AsNoTracking()
-            .Include(x => x.Company)
-            .FirstOrDefaultAsync(x =>
-                x.CompanyId == companyId &&
-                x.Id == outletId);
-
-        if (outlet == null)
-        {
-            throw new InvalidOperationException(
-                "Outlet does not exist for this company.");
-        }
-
-        if (!outlet.Company.IsActive)
-        {
-            throw new InvalidOperationException(
-                "Cannot register a screen " +
-                "for an inactive company.");
-        }
-
-        if (!outlet.IsActive)
-        {
-            throw new InvalidOperationException(
-                "Cannot register a screen " +
-                "for an inactive outlet.");
-        }
-
-        // Preliminary allocation validation.
-        // Transactional protection will be added in Step 15C.
-
-        var registeredScreenCount =
-            await context.Screens.CountAsync(x =>
-                x.CompanyId == companyId &&
-                x.OutletId == outletId);
-
-        if (registeredScreenCount >= outlet.MaxScreens)
-        {
-            throw new InvalidOperationException(
-                "Maximum screen allocation reached " +
-                "for this outlet.");
-        }
-
-        var screen = new Screen
-        {
-            Id = Guid.NewGuid(),
-
-            CompanyId = outlet.CompanyId,
-
-            OutletId = outlet.Id,
-
-            IsActive = request.IsActive,
-
-            CreatedAt = DateTime.UtcNow
-        };
-
-        ApplyDetails(screen, request);
-
-        context.Screens.Add(screen);
-
-        await context.SaveChangesAsync();
-
-        return screen.Id;
+        throw new BusinessRuleException(
+            "Company does not exist.");
     }
+
+    if (!company.IsActive)
+    {
+        throw new BusinessRuleException(
+            "Cannot register a screen " +
+            "for an inactive company.");
+    }
+
+    // Acquire exclusive lock on the outlet.
+
+    var outlet =
+        await DatabaseLockHelper.LockOutletAsync(
+            context,
+            companyId,
+            outletId);
+
+    if (outlet == null)
+    {
+        throw new BusinessRuleException(
+            "Outlet does not exist for this company.");
+    }
+
+    if (!outlet.IsActive)
+    {
+        throw new BusinessRuleException(
+            "Cannot register a screen " +
+            "for an inactive outlet.");
+    }
+
+    // Count screens AFTER acquiring the outlet lock.
+
+    var registeredScreenCount =
+        await context.Screens.CountAsync(x =>
+            x.CompanyId == companyId &&
+            x.OutletId == outletId);
+
+    if (registeredScreenCount >= outlet.MaxScreens)
+    {
+        throw new BusinessRuleException(
+            $"Maximum screen allocation reached. " +
+            $"This outlet allows {outlet.MaxScreens} " +
+            $"screen(s) and already has " +
+            $"{registeredScreenCount} registered.");
+    }
+
+    // Create the screen.
+
+    var screen = new Screen
+    {
+        Id = Guid.NewGuid(),
+
+        CompanyId = outlet.CompanyId,
+
+        OutletId = outlet.Id,
+
+        IsActive = request.IsActive,
+
+        CreatedAt = DateTime.UtcNow
+    };
+
+    ApplyDetails(screen, request);
+
+    context.Screens.Add(screen);
+
+    await context.SaveChangesAsync();
+
+    // Commit transaction and release locks.
+
+    await transaction.CommitAsync();
+
+    return screen.Id;
+}
+
 
     // Update an existing screen
 
+    
     public async Task<bool> UpdateAsync(
         Guid companyId,
         Guid outletId,
@@ -183,8 +212,8 @@ public class ScreenService : IScreenService
         await using var context =
             await _contextFactory.CreateDbContextAsync();
 
-        var screen = await context.Screens
-            .FirstOrDefaultAsync(x =>
+        var screen =
+            await context.Screens.FirstOrDefaultAsync(x =>
                 x.CompanyId == companyId &&
                 x.OutletId == outletId &&
                 x.Id == screenId);
@@ -202,6 +231,7 @@ public class ScreenService : IScreenService
 
         return true;
     }
+
 
     // Activate or deactivate a screen
 
@@ -291,11 +321,9 @@ public class ScreenService : IScreenService
 
         screen.Orientation = request.Orientation;
 
-        screen.ResolutionWidth =
-            request.ResolutionWidth;
+        screen.ResolutionWidth = request.ResolutionWidth;
 
-        screen.ResolutionHeight =
-            request.ResolutionHeight;
+        screen.ResolutionHeight = request.ResolutionHeight;
     }
 
     // Normalize optional text fields

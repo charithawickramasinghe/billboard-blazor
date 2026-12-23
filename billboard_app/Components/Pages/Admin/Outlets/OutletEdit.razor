@@ -2,6 +2,7 @@
 @page "/admin/companies/{CompanyId:guid}/outlets/edit/{OutletId:guid}"
 @rendermode InteractiveServer
 
+@using billboard_app.Services.Common
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Authorization
 @using billboard_app.Security
@@ -295,6 +296,7 @@ else
         }
     }
 
+    
     private async Task SaveAsync()
     {
         if (isSaving ||
@@ -313,10 +315,11 @@ else
 
         try
         {
-            var updated = await OutletService.UpdateAsync(
-                companyId,
-                outletId,
-                model);
+            var updated =
+                await OutletService.UpdateAsync(
+                    companyId,
+                    outletId,
+                    model);
 
             if (!updated)
             {
@@ -329,6 +332,13 @@ else
         catch (ValidationException ex)
         {
             errorMessage = ex.Message;
+
+            return;
+        }
+        catch (BusinessRuleException ex)
+        {
+            errorMessage = ex.Message;
+
             return;
         }
         catch (Exception ex)
@@ -341,7 +351,8 @@ else
                 companyId);
 
             errorMessage =
-                "Unable to update the outlet. Please try again.";
+                "Unable to update the outlet. " +
+                "Please try again.";
 
             return;
         }
@@ -353,4 +364,5 @@ else
         Navigation.NavigateTo(
             $"/admin/companies/{companyId}/outlets");
     }
+
 }

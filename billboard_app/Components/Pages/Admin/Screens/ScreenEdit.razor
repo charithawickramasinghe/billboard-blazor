@@ -1,0 +1,652 @@
+
+@page "/admin/companies/{CompanyId:guid}/outlets/{OutletId:guid}/screens/edit/{ScreenId:guid}"
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using billboard_app.Security
+@using billboard_app.Data.Entities
+@using billboard_app.Services.Companies
+@using billboard_app.Services.Outlets
+@using billboard_app.Services.Screens
+@using billboard_app.Services.Screens.Models
+@using billboard_app.Services.Common
+
+@attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
+
+@inject ICompanyService CompanyService
+@inject IOutletService OutletService
+@inject IScreenService ScreenService
+@inject NavigationManager Navigation
+@inject ILogger<ScreenEdit> Logger
+
+<PageTitle>Edit Screen</PageTitle>
+
+<!-- Breadcrumb -->
+
+<nav aria-label="breadcrumb">
+
+    <ol class="breadcrumb">
+
+        <li class="breadcrumb-item">
+            <a href="/admin/companies">
+                Companies
+            </a>
+        </li>
+
+        @if (company != null)
+        {
+            <li class="breadcrumb-item">
+                @company.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+            <a href="@OutletListUrl">
+                Outlets
+            </a>
+        </li>
+
+        @if (outlet != null)
+        {
+            <li class="breadcrumb-item">
+                @outlet.Name
+            </li>
+        }
+
+        <li class="breadcrumb-item">
+            <a href="@ScreenListUrl">
+                Screens
+            </a>
+        </li>
+
+        <li class="breadcrumb-item active"
+            aria-current="page">
+            Edit
+        </li>
+
+    </ol>
+
+</nav>
+
+<h1 class="mb-3">Edit Screen</h1>
+
+@if (isLoading)
+{
+    <p>Loading screen information...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger" role="alert">
+        @loadError
+    </div>
+
+    <button type="button"
+            class="btn btn-outline-primary"
+            @onclick="LoadScreenAsync">
+        Retry
+    </button>
+
+    <a href="@ScreenListUrl"
+       class="btn btn-outline-secondary">
+        Back to Screens
+    </a>
+}
+else if (company == null)
+{
+    <div class="alert alert-warning">
+        Company not found.
+    </div>
+
+    <a href="/admin/companies"
+       class="btn btn-outline-secondary">
+        Back to Companies
+    </a>
+}
+else if (outlet == null)
+{
+    <div class="alert alert-warning">
+        Outlet not found for this company.
+    </div>
+
+    <a href="@OutletListUrl"
+       class="btn btn-outline-secondary">
+        Back to Outlets
+    </a>
+}
+else if (screen == null || model == null)
+{
+    <div class="alert alert-warning">
+        Screen not found for this company and outlet.
+    </div>
+
+    <a href="@ScreenListUrl"
+       class="btn btn-outline-secondary">
+        Back to Screens
+    </a>
+}
+else
+{
+    <p class="text-muted">
+
+        Update the information and display
+        configuration for
+        <strong>@screen.Name</strong>.
+
+    </p>
+
+    @if (!company.IsActive)
+    {
+        <div class="alert alert-warning">
+
+            The parent company is inactive.
+            You can edit screen information,
+            but the screen remains administratively
+            suspended.
+
+        </div>
+    }
+    else if (!outlet.IsActive)
+    {
+        <div class="alert alert-warning">
+
+            The parent outlet is inactive.
+            You can edit screen information,
+            but the screen remains administratively
+            suspended.
+
+        </div>
+    }
+    else if (!screen.IsActive)
+    {
+        <div class="alert alert-warning">
+
+            This screen is inactive.
+            Editing its information will not
+            automatically activate it.
+
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    <EditForm Model="@model"
+              OnValidSubmit="@SaveAsync"
+              FormName="EditScreen">
+
+        <DataAnnotationsValidator />
+
+        <ValidationSummary />
+
+        <fieldset disabled="@isSaving">
+
+            <!-- Reusable Screen Form -->
+
+            <ScreenFormFields Model="@model" />
+
+            <!-- Account Information -->
+
+            <div class="card mb-4">
+
+                <div class="card-body">
+
+                    <h5 class="mb-3">
+                        Account Information
+                    </h5>
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-4">
+                            Screen ID
+                        </dt>
+
+                        <dd class="col-sm-8 text-break">
+                            @screen.Id
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Company
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            @company.Name
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Outlet
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            @outlet.Name
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Screen Status
+                        </dt>
+
+                        <dd class="col-sm-8">
+
+                            @if (screen.IsActive)
+                            {
+                                <span class="badge bg-success">
+                                    Active
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">
+                                    Inactive
+                                </span>
+                            }
+
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Effective Status
+                        </dt>
+
+                        <dd class="col-sm-8">
+
+                            @if (IsScreenEnabled)
+                            {
+                                <span class="badge bg-success">
+                                    Enabled
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning text-dark">
+                                    Suspended
+                                </span>
+                            }
+
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Last Seen
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            @FormatUtcDate(screen.LastSeenAt, "Never connected")
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Created
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            @FormatUtcDate(screen.CreatedAt, "-")
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Last Updated
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            @FormatUtcDate(screen.UpdatedAt, "Not updated yet")
+                        </dd>
+
+                        <dt class="col-sm-4">
+                            Allocated Slots Used
+                        </dt>
+
+                        <dd class="col-sm-8">
+                            1
+                        </dd>
+
+                    </dl>
+
+                </div>
+
+            </div>
+
+            <div class="alert alert-info">
+
+                Editing this screen does not change
+                its company, outlet, administrative
+                status or allocated screen capacity.
+
+            </div>
+
+            <div class="d-flex flex-wrap
+                        justify-content-end gap-2">
+
+                <a href="@ScreenListUrl"
+                   class="btn btn-outline-secondary">
+
+                    Cancel
+
+                </a>
+
+                <button type="submit"
+                        class="btn btn-primary"
+                        disabled="@isSaving">
+
+                    @(isSaving
+                        ? "Saving..."
+                        : "Save Changes")
+
+                </button>
+
+            </div>
+
+        </fieldset>
+
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public Guid CompanyId { get; set; }
+
+    [Parameter]
+    public Guid OutletId { get; set; }
+
+    [Parameter]
+    public Guid ScreenId { get; set; }
+
+    private Company? company;
+
+    private Outlet? outlet;
+
+    private Screen? screen;
+
+    private UpdateScreenRequest? model;
+
+    private bool isLoading = true;
+
+    private bool isSaving;
+
+    private string? loadError;
+
+    private string? errorMessage;
+
+    private long loadVersion;
+
+    private string OutletListUrl =>
+        $"/admin/companies/{CompanyId}/outlets";
+
+    private string ScreenListUrl =>
+        $"/admin/companies/{CompanyId}" +
+        $"/outlets/{OutletId}/screens";
+
+    private bool IsScreenEnabled =>
+        company?.IsActive == true &&
+        outlet?.IsActive == true &&
+        screen?.IsActive == true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadScreenAsync();
+    }
+
+    private async Task LoadScreenAsync()
+    {
+        isLoading = true;
+
+        loadError = null;
+        errorMessage = null;
+
+        company = null;
+        outlet = null;
+        screen = null;
+        model = null;
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+        var screenId = ScreenId;
+
+        var currentVersion = ++loadVersion;
+
+        try
+        {
+            var loadedCompany =
+                await CompanyService.GetByIdAsync(
+                    companyId);
+
+            if (!IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                return;
+            }
+
+            company = loadedCompany;
+
+            if (company == null)
+            {
+                return;
+            }
+
+            var loadedOutlet =
+                await OutletService.GetByIdAsync(
+                    companyId,
+                    outletId);
+
+            if (!IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                return;
+            }
+
+            outlet = loadedOutlet;
+
+            if (outlet == null)
+            {
+                return;
+            }
+
+            var loadedScreen =
+                await ScreenService.GetByIdAsync(
+                    companyId,
+                    outletId,
+                    screenId);
+
+            if (!IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                return;
+            }
+
+            screen = loadedScreen;
+
+            if (screen == null)
+            {
+                return;
+            }
+
+            model = new UpdateScreenRequest
+            {
+                Name = screen.Name,
+
+                Description = screen.Description,
+
+                Location = screen.Location,
+
+                Orientation = screen.Orientation,
+
+                ResolutionWidth = screen.ResolutionWidth,
+
+                ResolutionHeight = screen.ResolutionHeight
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to load screen {ScreenId} " +
+                "for outlet {OutletId} " +
+                "in company {CompanyId}.",
+                screenId,
+                outletId,
+                companyId);
+
+            if (IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                loadError =
+                    "Unable to load screen information. " +
+                    "Please try again.";
+            }
+        }
+        finally
+        {
+            if (currentVersion == loadVersion)
+            {
+                isLoading = false;
+            }
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving ||
+            isLoading ||
+            company == null ||
+            outlet == null ||
+            screen == null ||
+            model == null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        var companyId = CompanyId;
+        var outletId = OutletId;
+        var screenId = ScreenId;
+
+        var request = model;
+
+        var currentVersion = loadVersion;
+
+        try
+        {
+            var updated =
+                await ScreenService.UpdateAsync(
+                    companyId,
+                    outletId,
+                    screenId,
+                    request);
+
+            if (!updated)
+            {
+                if (IsCurrentLoad(
+                    currentVersion,
+                    companyId,
+                    outletId,
+                    screenId))
+                {
+                    errorMessage =
+                        "Screen no longer exists " +
+                        "for this company and outlet.";
+                }
+
+                return;
+            }
+        }
+        catch (ValidationException ex)
+        {
+            if (IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                errorMessage = ex.Message;
+            }
+
+            return;
+        }
+        catch (BusinessRuleException ex)
+        {
+            if (IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                errorMessage = ex.Message;
+            }
+
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Failed to update screen {ScreenId} " +
+                "for outlet {OutletId} " +
+                "in company {CompanyId}.",
+                screenId,
+                outletId,
+                companyId);
+
+            if (IsCurrentLoad(
+                currentVersion,
+                companyId,
+                outletId,
+                screenId))
+            {
+                errorMessage =
+                    "Unable to update the screen. " +
+                    "Please try again.";
+            }
+
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+
+        if (IsCurrentLoad(
+            currentVersion,
+            companyId,
+            outletId,
+            screenId))
+        {
+            Navigation.NavigateTo(
+                $"/admin/companies/{companyId}" +
+                $"/outlets/{outletId}/screens");
+        }
+    }
+
+    private bool IsCurrentLoad(
+        long version,
+        Guid companyId,
+        Guid outletId,
+        Guid screenId)
+    {
+        return version == loadVersion &&
+               CompanyId == companyId &&
+               OutletId == outletId &&
+               ScreenId == screenId;
+    }
+
+    private static string FormatUtcDate(
+        DateTime? value,
+        string fallback)
+    {
+        return value.HasValue
+            ? $"{value.Value:yyyy-MM-dd HH:mm:ss} UTC"
+            : fallback;
+    }
+}

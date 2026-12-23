@@ -6,6 +6,9 @@ using billboard_app.Security;
 using billboard_app.Services.Outlets.Models;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using billboard_app.Data.Concurrency;
+using billboard_app.Services.Common;
 
 namespace billboard_app.Services.Outlets;
 
@@ -121,6 +124,7 @@ public class OutletService : IOutletService
         return outlet.Id;
     }
 
+    
     public async Task<bool> UpdateAsync(
         Guid companyId,
         Guid outletId,
@@ -135,15 +139,46 @@ public class OutletService : IOutletService
         await using var context =
             await _contextFactory.CreateDbContextAsync();
 
-        var outlet = await context.Outlets
-            .FirstOrDefaultAsync(x =>
-                x.CompanyId == companyId &&
-                x.Id == outletId);
+        // Start database transaction.
+
+        await using var transaction =
+            await context.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted);
+
+        // Acquire the same outlet lock used
+        // during screen registration.
+
+        var outlet =
+            await DatabaseLockHelper.LockOutletAsync(
+                context,
+                companyId,
+                outletId);
 
         if (outlet == null)
         {
             return false;
         }
+
+        // Count all registered screens.
+
+        var registeredScreenCount =
+            await context.Screens.CountAsync(x =>
+                x.CompanyId == companyId &&
+                x.OutletId == outletId);
+
+        // Prevent allocation below registered count.
+
+        if (request.MaxScreens < registeredScreenCount)
+        {
+            throw new BusinessRuleException(
+                $"Maximum screen allocation cannot be " +
+                $"reduced to {request.MaxScreens}. " +
+                $"This outlet currently has " +
+                $"{registeredScreenCount} registered " +
+                $"screen(s).");
+        }
+
+        // Apply the requested changes.
 
         ApplyDetails(outlet, request);
 
@@ -151,8 +186,13 @@ public class OutletService : IOutletService
 
         await context.SaveChangesAsync();
 
+        // Commit transaction and release the lock.
+
+        await transaction.CommitAsync();
+
         return true;
     }
+
 
     public async Task<bool> SetActiveStatusAsync(
         Guid companyId,
