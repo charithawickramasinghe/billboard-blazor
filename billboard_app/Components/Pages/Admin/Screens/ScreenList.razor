@@ -8,9 +8,12 @@
 @using billboard_app.Services.Companies
 @using billboard_app.Services.Outlets
 @using billboard_app.Services.Screens
+@using Microsoft.JSInterop
+@using billboard_app.Services.Common
 
 @attribute [Authorize(Roles = ApplicationRoles.PlatformAdmin)]
 
+@inject IJSRuntime JS
 @inject ICompanyService CompanyService
 @inject IOutletService OutletService
 @inject IScreenService ScreenService
@@ -566,6 +569,15 @@ else
     private string? errorMessage;
 
     private long loadVersion;
+    
+    private bool isUpdating;
+
+    private string? statusMessage;
+
+    private string? actionErrorMessage;
+
+    private bool IsBusy =>
+        isLoading || isUpdating;
 
     private string OutletListUrl =>
         $"/admin/companies/{CompanyId}/outlets";
