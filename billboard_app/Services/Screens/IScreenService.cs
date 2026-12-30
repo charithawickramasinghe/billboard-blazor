@@ -30,4 +30,9 @@ public interface IScreenService
         Guid outletId,
         Guid screenId,
         bool isActive);
+    
+    Task<ScreenSearchResult> SearchAsync(
+        Guid companyId,
+        Guid outletId,
+        ScreenSearchRequest request);
 }

@@ -335,4 +335,170 @@ public async Task<Guid> CreateAsync(Guid companyId, Guid outletId, CreateScreenR
             ? null
             : value.Trim();
     }
+    
+    
+public async Task<ScreenSearchResult> SearchAsync(
+    Guid companyId,
+    Guid outletId,
+    ScreenSearchRequest request)
+{
+    await EnsurePlatformAdminAsync();
+
+    ArgumentNullException.ThrowIfNull(request);
+
+    if (request.Orientation.HasValue &&
+        !Enum.IsDefined(request.Orientation.Value))
+    {
+        throw new ValidationException(
+            "Invalid screen orientation.");
+    }
+
+    var pageSize = Math.Clamp(
+        request.PageSize, 1, 100);
+
+    var pageNumber = Math.Max(
+        1, request.PageNumber);
+
+    await using var context =
+        await _contextFactory.CreateDbContextAsync();
+
+    // Base query: always scoped to company and outlet.
+
+    var baseQuery = context.Screens
+        .AsNoTracking()
+        .Where(x =>
+            x.CompanyId == companyId &&
+            x.OutletId == outletId);
+
+    // Statistics for the entire outlet.
+    // These are calculated before applying filters.
+
+    var statistics = await baseQuery
+        .GroupBy(x => 1)
+        .Select(g => new
+        {
+            TotalCount = g.Count(),
+
+            ActiveCount = g.Count(x =>
+                x.IsActive),
+
+            EnabledCount = g.Count(x =>
+                x.IsActive &&
+                x.Outlet.IsActive &&
+                x.Company.IsActive),
+
+            NeverConnectedCount = g.Count(x =>
+                x.LastSeenAt == null)
+        })
+        .FirstOrDefaultAsync();
+
+    var query = baseQuery;
+
+    // Administrative status filter.
+
+    if (request.IsActive.HasValue)
+    {
+        var isActive = request.IsActive.Value;
+
+        query = query.Where(x =>
+            x.IsActive == isActive);
+    }
+
+    // Effective status filter.
+
+    if (request.IsEnabled.HasValue)
+    {
+        var isEnabled = request.IsEnabled.Value;
+
+        query = query.Where(x =>
+            (x.IsActive &&
+             x.Outlet.IsActive &&
+             x.Company.IsActive) == isEnabled);
+    }
+
+    // Orientation filter.
+
+    if (request.Orientation.HasValue)
+    {
+        var orientation =
+            request.Orientation.Value;
+
+        query = query.Where(x =>
+            x.Orientation == orientation);
+    }
+
+    // Case-insensitive text search.
+
+    if (!string.IsNullOrWhiteSpace(
+        request.SearchTerm))
+    {
+        var searchTerm =
+            request.SearchTerm.Trim();
+
+        var escapedSearchTerm = searchTerm
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
+
+        var pattern = $"%{escapedSearchTerm}%";
+
+        query = query.Where(x =>
+            EF.Functions.ILike(
+                x.Name, pattern, "\\") ||
+
+            (x.Description != null &&
+             EF.Functions.ILike(
+                 x.Description, pattern, "\\")) ||
+
+            (x.Location != null &&
+             EF.Functions.ILike(
+                 x.Location, pattern, "\\")));
+    }
+
+    // Count matching records.
+
+    var filteredCount =
+        await query.CountAsync();
+
+    var totalPages = Math.Max(
+        1,
+        (int)Math.Ceiling(
+            filteredCount / (double)pageSize));
+
+    pageNumber = Math.Min(
+        pageNumber, totalPages);
+
+    // Retrieve only the requested page.
+
+    var items = await query
+        .OrderBy(x => x.Name)
+        .ThenBy(x => x.Id)
+        .Skip((pageNumber - 1) * pageSize)
+        .Take(pageSize)
+        .ToListAsync();
+
+    return new ScreenSearchResult
+    {
+        Items = items,
+
+        TotalCount =
+            statistics?.TotalCount ?? 0,
+
+        ActiveCount =
+            statistics?.ActiveCount ?? 0,
+
+        EnabledCount =
+            statistics?.EnabledCount ?? 0,
+
+        NeverConnectedCount =
+            statistics?.NeverConnectedCount ?? 0,
+
+        FilteredCount = filteredCount,
+
+        PageNumber = pageNumber,
+
+        PageSize = pageSize
+    };
+}
+
 }
