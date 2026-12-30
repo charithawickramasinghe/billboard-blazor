@@ -449,24 +449,31 @@ else if (statistics != null)
 
     <!-- Screen Infrastructure -->
 
-    <h4 class="mb-3">Screen Infrastructure</h4>
+    
+<h3 class="mt-4 mb-3">
+    Screen Infrastructure
+</h3>
 
-    <div class="row g-3 mb-4">
+<div class="row g-3 mb-4">
 
-        <div class="col-md-6">
+    @foreach (var metric in ScreenMetrics)
+    {
+        <div class="col-6 col-md-4 col-xl-3">
 
             <div class="card h-100">
 
                 <div class="card-body">
 
                     <div class="text-muted">
-                        Total Screens
+                        @metric.Label
                     </div>
 
-                    <h2 class="text-secondary">—</h2>
+                    <h3 class="@metric.CssClass">
+                        @metric.Value
+                    </h3>
 
                     <div class="small text-muted">
-                        Coming in Screen Management
+                        @metric.Description
                     </div>
 
                 </div>
@@ -474,22 +481,62 @@ else if (statistics != null)
             </div>
 
         </div>
+    }
 
-        <div class="col-md-6">
+</div>
 
-            <div class="card h-100">
+<!-- Administrative status distribution -->
 
-                <div class="card-body">
+<div class="row g-3 mb-4">
 
-                    <div class="text-muted">
-                        Online Screens
+    <div class="col-md-6">
+
+        <div class="card h-100">
+
+            <div class="card-body">
+
+                <h5>Screen Status Distribution</h5>
+
+                <div class="progress mt-3"
+                     style="height: 25px;">
+
+                    <div class="progress-bar bg-success"
+                         style="@GetWidth(statistics.ScreenActivationRate)">
+
+                        @statistics.ActiveScreens
+
                     </div>
 
-                    <h2 class="text-secondary">—</h2>
+                    <div class="progress-bar bg-secondary"
+                         style="@GetWidth(
+                             statistics.TotalScreens == 0
+                                 ? 0
+                                 : 100 - statistics.ScreenActivationRate)">
 
-                    <div class="small text-muted">
-                        Coming in Player Integration
+                        @statistics.InactiveScreens
+
                     </div>
+
+                </div>
+
+                <div class="d-flex flex-wrap
+                            justify-content-between
+                            gap-2 mt-3">
+
+                    <span class="text-success">
+                        Active: @statistics.ActiveScreens
+                    </span>
+
+                    <span class="text-secondary">
+                        Inactive: @statistics.InactiveScreens
+                    </span>
+
+                </div>
+
+                <div class="small text-muted mt-2">
+
+                    Activation rate:
+                    @statistics.ScreenActivationRate.ToString("0.0")%
 
                 </div>
 
@@ -498,6 +545,276 @@ else if (statistics != null)
         </div>
 
     </div>
+
+    <!-- Effective status distribution -->
+
+    <div class="col-md-6">
+
+        <div class="card h-100">
+
+            <div class="card-body">
+
+                <h5>Effective Screen Status</h5>
+
+                <div class="progress mt-3"
+                     style="height: 25px;">
+
+                    <div class="progress-bar bg-success"
+                         style="@GetWidth(statistics.ScreenEnabledRate)">
+
+                        @statistics.EnabledScreens
+
+                    </div>
+
+                    <div class="progress-bar bg-warning text-dark"
+                         style="@GetWidth(
+                             statistics.TotalScreens == 0
+                                 ? 0
+                                 : 100 - statistics.ScreenEnabledRate)">
+
+                        @statistics.SuspendedScreens
+
+                    </div>
+
+                </div>
+
+                <div class="d-flex flex-wrap
+                            justify-content-between
+                            gap-2 mt-3">
+
+                    <span class="text-success">
+                        Enabled: @statistics.EnabledScreens
+                    </span>
+
+                    <span class="text-warning">
+                        Suspended: @statistics.SuspendedScreens
+                    </span>
+
+                </div>
+
+                <div class="small text-muted mt-2">
+
+                    Enabled rate:
+                    @statistics.ScreenEnabledRate.ToString("0.0")%
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Allocation overview -->
+
+<h3 class="mt-4 mb-3">
+    Screen Allocation
+</h3>
+
+<div class="row g-3 mb-4">
+
+    @foreach (var metric in AllocationMetrics)
+    {
+        <div class="col-6 col-md-3">
+
+            <div class="card h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        @metric.Label
+                    </div>
+
+                    <h3 class="@metric.CssClass">
+                        @metric.Value
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@if (statistics.OverallocatedOutlets > 0)
+{
+    <div class="alert alert-danger" role="alert">
+
+        <strong>Allocation Warning</strong>
+
+        <div>
+            @statistics.OverallocatedOutlets outlet(s)
+            have more registered screens than their
+            maximum allocation.
+        </div>
+
+    </div>
+}
+
+<div class="row g-3 mb-4">
+
+    <!-- Global allocation -->
+
+    <div class="col-md-6">
+
+        <div class="card h-100">
+
+            <div class="card-body">
+
+                <h5>Global Allocation Usage</h5>
+
+                <h2 class="mt-3">
+
+                    @statistics.ScreenAllocationUsage.ToString("0.0")%
+
+                </h2>
+
+                <div class="progress"
+                     style="height: 25px;">
+
+                    <div class="progress-bar
+                                @(statistics.ScreenAllocationUsage >= 90
+                                    ? "bg-warning"
+                                    : "bg-success")"
+                         style="@GetWidth(
+                             statistics.ScreenAllocationUsage)">
+                    </div>
+
+                </div>
+
+                <div class="small text-muted mt-3">
+
+                    @statistics.TotalScreens of
+                    @statistics.AllocatedScreenCapacity
+                    allocated slots consumed.
+
+                </div>
+
+                <div class="mt-2">
+
+                    Available slots:
+                    <strong>
+                        @statistics.AvailableScreenSlots
+                    </strong>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Enabled outlet allocation -->
+
+    <div class="col-md-6">
+
+        <div class="card h-100">
+
+            <div class="card-body">
+
+                <h5>Enabled Outlet Allocation Usage</h5>
+
+                <h2 class="mt-3">
+
+                    @statistics.EnabledScreenAllocationUsage.ToString("0.0")%
+
+                </h2>
+
+                <div class="progress"
+                     style="height: 25px;">
+
+                    <div class="progress-bar
+                                @(statistics.EnabledScreenAllocationUsage >= 90
+                                    ? "bg-warning"
+                                    : "bg-primary")"
+                         style="@GetWidth(
+                             statistics.EnabledScreenAllocationUsage)">
+                    </div>
+
+                </div>
+
+                <div class="small text-muted mt-3">
+
+                    @statistics.RegisteredScreensInEnabledOutlets of
+                    @statistics.EnabledScreenCapacity
+                    enabled outlet slots consumed.
+
+                </div>
+
+                <div class="mt-2">
+
+                    Available slots:
+                    <strong>
+                        @statistics.EnabledAvailableScreenSlots
+                    </strong>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Device connectivity -->
+
+<h3 class="mt-4 mb-3">
+    Device Connectivity
+</h3>
+
+<div class="card mb-4">
+
+    <div class="card-body">
+
+        <div class="row g-3">
+
+            <div class="col-md-6">
+
+                <div class="text-muted">
+                    Never Connected
+                </div>
+
+                <h3>
+                    @statistics.NeverConnectedScreens
+                </h3>
+
+            </div>
+
+            <div class="col-md-6">
+
+                <div class="text-muted">
+                    Previously Connected
+                </div>
+
+                <h3>
+                    @statistics.PreviouslyConnectedScreens
+                </h3>
+
+            </div>
+
+        </div>
+
+        <div class="alert alert-info mt-3 mb-0">
+
+            Player pairing and heartbeat monitoring
+            are not yet implemented.
+
+            Online and offline device statistics
+            will become available when the player
+            connectivity module is introduced.
+
+        </div>
+
+    </div>
+
+</div>
 
     <!-- Quick Actions -->
 
@@ -589,4 +906,98 @@ else if (statistics != null)
         return FormattableString.Invariant(
             $"width: {safePercentage}%");
     }
+    
+    
+private (
+    string Label,
+    string Value,
+    string CssClass,
+    string Description
+)[] ScreenMetrics =>
+    statistics == null
+        ? Array.Empty<(
+            string, string, string, string)>()
+        : new[]
+        {
+            (
+                "Registered Screens",
+                statistics.TotalScreens.ToString("N0"),
+                "",
+                "All registered screen records"
+            ),
+            (
+                "Active Screens",
+                statistics.ActiveScreens.ToString("N0"),
+                "text-success",
+                "Individually active screens"
+            ),
+            (
+                "Inactive Screens",
+                statistics.InactiveScreens.ToString("N0"),
+                "text-secondary",
+                "Individually inactive screens"
+            ),
+            (
+                "Enabled Screens",
+                statistics.EnabledScreens.ToString("N0"),
+                "text-success",
+                "All administrative levels active"
+            ),
+            (
+                "Suspended Screens",
+                statistics.SuspendedScreens.ToString("N0"),
+                "text-warning",
+                "Disabled at an administrative level"
+            ),
+            (
+                "Never Connected",
+                statistics.NeverConnectedScreens.ToString("N0"),
+                "",
+                "No recorded player heartbeat"
+            ),
+            (
+                "Screen Activation Rate",
+                $"{statistics.ScreenActivationRate:0.0}%",
+                "text-success",
+                "Individually active screens"
+            ),
+            (
+                "Screen Enabled Rate",
+                $"{statistics.ScreenEnabledRate:0.0}%",
+                "text-success",
+                "Effectively enabled screens"
+            )
+        };
+
+private (
+    string Label,
+    string Value,
+    string CssClass
+)[] AllocationMetrics =>
+    statistics == null
+        ? Array.Empty<(string, string, string)>()
+        : new[]
+        {
+            (
+                "Allocated Capacity",
+                statistics.AllocatedScreenCapacity.ToString("N0"),
+                ""
+            ),
+            (
+                "Available Slots",
+                statistics.AvailableScreenSlots.ToString("N0"),
+                "text-success"
+            ),
+            (
+                "Enabled Capacity",
+                statistics.EnabledScreenCapacity.ToString("N0"),
+                "text-primary"
+            ),
+            (
+                "Enabled Available Slots",
+                statistics.EnabledAvailableScreenSlots.ToString("N0"),
+                "text-success"
+            )
+        };
+
 }
